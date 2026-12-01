@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 (2026-12-01): Telegram posts show only the video, and fewer error messages
+- **Telegram video only:** a link to a public Telegram post now shows just the post's video (with its preview and playback bar), without Telegram's embed and its text. A new `/api/tgpost?c=<channel>&id=<id>` reads the post's public embed page and returns only the video file and preview image, never the text. Answers are cached, the rate is limited, and private channels are refused.
+- **Quieter fallbacks:** a video link that turns out to have no playable video disappears. An item with none shows one line, "Watch on: Telegram · X". The "could not be played here" message now appears only when a real video file fails to load, once per item.
+- **Text on:** with the post text switched on, an unresolved Telegram post can still use Telegram's own embed.
+- **Code:** `web/media.js`, `gt/media_enrich.py`, `server.py`.
+
 ## 1.13.0 (2026-12-01): video posts show just the video, with a playback bar
 - **Video-only posts:** a Telegram or X post that has a video shows only its source, time, place and the video; the post's own words (often in another language) are hidden. A small button in the bottom-left corner brings the text back, and the choice is remembered in the browser. Items without a video, and every other source, are unchanged.
 - **Playback bar on every video:** video files (Telegram, news wire, X) get a permanent seek bar with the elapsed and total time under them, so progress is visible and draggable even when the browser's own controls fade out, and on phones.

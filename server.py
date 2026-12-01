@@ -614,6 +614,13 @@ def xpost(post_id):
     return out
 
 
+def tgpost(channel, post_id):
+    """1.13.1: the playable video file(s) of a public Telegram post, from its embed page; never the post text.
+    {"videos": [...], "found": bool, "fetched_at": ts}; ValueError for a bad channel / id."""
+    from gt import media_enrich
+    return media_enrich.tg_lookup(channel, post_id)
+
+
 # ---------------- HTTP ----------------
 
 GZIP_MIN = 1024  # bytes; smaller answers are not worth a gzip header
@@ -745,6 +752,13 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/xpost":
                 q = urllib.parse.parse_qs(u.query)
                 return self._json(xpost((q.get("id") or [""])[0]), cache="max-age=86400")
+            if path == "/api/tgpost":
+                q = urllib.parse.parse_qs(u.query)
+                try:
+                    out = tgpost((q.get("c") or [""])[0], (q.get("id") or [""])[0])
+                except ValueError:
+                    return self._json({"error": "bad channel or id"}, 400)
+                return self._json(out, cache="no-store" if out.get("retry") else "max-age=3600")
             m = re.fullmatch(r"/api/feed/([a-z]+)", path)
             if m and m.group(1) in STATE:
                 s = STATE[m.group(1)]

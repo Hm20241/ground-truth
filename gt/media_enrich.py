@@ -18,9 +18,16 @@ Three layers, all shared by gt/mymaps.py, gt/curated.py and gt/geoconfirmed.py:
    HTTP 429, a failed id is remembered for 6 h (<cache>/x_media_fail.json). The feed never waits for it; the
    result shows in the next refresh of the feed.
 
+Telegram (1.13.1): tg_video_record(html) turns the public embed page https://t.me/<channel>/<id>?embed=1&mode=tme into
+`videos` (kind file, poster), never the post text; tg_lookup() is the cached, rate-limited fetch behind server.tgpost()
+(/api/tgpost). apply_cached also reads those cached answers (<cache>/tg/<channel>_<id>.json) for the t.me links an
+item cites, disk only; there is NO Telegram background cycle.
+
 fx_record(tweet) is the one place that turns an fxtwitter `tweet` into the answer server.xpost() serves.
 """
+import collections
 import gzip
+import html as _html
 import json
 import os
 import re
@@ -29,6 +36,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 UA = "GroundTruth/0.11 (personal non-commercial OSINT dashboard)"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +60,15 @@ SOCIAL = (("x.com", "X"), ("twitter.com", "X"), ("t.me", "Telegram"), ("tiktok.c
           ("facebook.com", "Facebook"), ("fb.watch", "Facebook"), ("instagram.com", "Instagram"), ("reddit.com", "Reddit"),
           ("v.redd.it", "Reddit"), ("vk.com", "VK"), ("rumble.com", "Rumble"), ("streamable.com", "Streamable"),
           ("vimeo.com", "Vimeo"))
+TG_FOUND_TTL = 24 * 3600     # an answer with a video
+TG_EMPTY_TTL = 3600          # an answer without one
+TG_FAIL_TTL = 600            # a failed fetch is remembered, so a dead post is not hammered
+TG_TIMEOUT = 10
+TG_MAX_BODY = 600_000
+TG_PER_MINUTE = 20           # global cap on uncached Telegram fetches
+TG_CHAN_RE = re.compile(r"[A-Za-z0-9_]{4,32}")
+TG_ID_RE = re.compile(r"\d{1,10}")
+TG_RE = re.compile(r"^https?://(?:www\.)?t\.me/(?:s/)?([A-Za-z0-9_]{4,32})/(\d{1,10})(?![A-Za-z0-9_])", re.I)
 _ORDER = {"file": 0, "youtube": 1, "link": 2}
 
 
@@ -202,6 +219,139 @@ def fx_record(t):
             "videos": videos_from_fx(t)}
 
 
+# ---------------- Telegram embed page -> playable files ----------------
+
+_TG_VIDEO_SRC = re.compile(r'<video\b[^>]*?\bsrc\s*=\s*"([^"]+)"', re.I)
+_TG_THUMB = re.compile(r'<[^>]*\btgme_widget_message_(?:round)?video_thumb\b[^>]*>', re.I)
+_TG_BG = re.compile(r"background-image\s*:\s*url\(\s*(?:'([^']*)'|&#39;([^&]*)&#39;|\"([^\"]*)\"|([^)'\"\s]*))\s*\)", re.I)
+
+
+def _tg_url(u):
+    """An entity-decoded http(s) URL without whitespace, else ''."""
+    u = _html.unescape(u or "").strip()
+    return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) else ""
+
+
+def tg_video_record(page):
+    """{'videos': [...], 'found': bool} from the HTML of a Telegram embed page. Only <video src> files (round videos
+    are <video> too) and the thumb's background-image are read; the post text is never copied. A video with no src
+    ("view in Telegram", mostly big files) is not playable and gives no entry. At most MAX_MEDIA entries."""
+    page = page if isinstance(page, str) else ""
+    srcs = []
+    for m in _TG_VIDEO_SRC.finditer(page):
+        u = _tg_url(m.group(1))
+        if u and u not in srcs:
+            srcs.append(u)
+    posters = []
+    for tag in _TG_THUMB.findall(page):
+        m = _TG_BG.search(tag)
+        posters.append(poster_url(_html.unescape(next((g for g in m.groups() if g), "")) if m else None))
+    use = len(posters) == len(srcs) or len(srcs) == 1
+    videos = [{"type": "video", "kind": "file", "url": u, "mime": "video/mp4", "source": "Telegram",
+               "poster": (posters[i] if use and i < len(posters) else None)} for i, u in enumerate(srcs)][:MAX_MEDIA]
+    return {"videos": videos, "found": bool(videos)}
+
+
+def _tg_path(channel, post_id):
+    return os.path.join(CACHE, "tg", "%s_%s.json" % (channel, post_id))
+
+
+def tg_valid(channel, post_id):
+    return bool(TG_CHAN_RE.fullmatch(channel or "") and TG_ID_RE.fullmatch(post_id or ""))
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _fetch_tg(channel, post_id, timeout=TG_TIMEOUT):
+    url = "https://t.me/%s/%s?embed=1&mode=tme" % (channel, post_id)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read(TG_MAX_BODY)
+        if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+            body = zlib.decompressobj(16 + 15).decompress(body, TG_MAX_BODY)
+    return body.decode("utf-8", "replace")
+
+
+_TG_HITS = collections.deque()
+_TG_RATE_LOCK = threading.Lock()
+
+
+def _tg_rate_ok(now):
+    with _TG_RATE_LOCK:
+        while _TG_HITS and now - _TG_HITS[0] >= 60:
+            _TG_HITS.popleft()
+        if len(_TG_HITS) >= TG_PER_MINUTE:
+            return False
+        _TG_HITS.append(now)
+        return True
+
+
+def tg_lookup(channel, post_id, fetch=None, now=None):
+    """The /api/tgpost answer {'videos', 'found', 'fetched_at'} (never the post text). Cached on disk: with a video 24 h,
+    without 1 h; a failed fetch is remembered 10 min (a first failure raises, as xpost does; with an older answer on
+    disk that is served instead). Beyond TG_PER_MINUTE uncached fetches a minute: found false + retry true, uncached.
+    ValueError for a bad channel or id."""
+    if not tg_valid(channel, post_id):
+        raise ValueError("bad channel or id")
+    fetch = fetch or _fetch_tg
+    now = time.time() if now is None else now
+    path = _tg_path(channel, post_id)
+    old = _read_json(path)
+    if old is not None and isinstance(old.get("videos"), list) and isinstance(old.get("fetched_at"), (int, float)):
+        ttl = TG_FOUND_TTL if old["videos"] else TG_EMPTY_TTL
+        if now - old["fetched_at"] < ttl:
+            return old
+    else:
+        old = None
+    fail = _read_json(path[:-5] + ".fail.json")
+    if fail and isinstance(fail.get("at"), (int, float)) and now - fail["at"] < TG_FAIL_TTL:
+        if old is not None:
+            return old
+        raise RuntimeError("telegram fetch failed recently")
+    if not _tg_rate_ok(now):
+        return old or {"videos": [], "found": False, "retry": True, "fetched_at": int(now)}
+    try:
+        rec = tg_video_record(fetch(channel, post_id, TG_TIMEOUT))
+    except Exception:
+        try:
+            _write_json(path[:-5] + ".fail.json", {"at": now})
+        except OSError:
+            pass
+        if old is not None:
+            return old
+        raise
+    rec["fetched_at"] = int(now)
+    try:
+        _write_json(path, rec)
+    except OSError:
+        pass
+    return rec
+
+
+def tg_ids(props):
+    """(channel, id) pairs of the public t.me posts a feature cites (own url first, then links), at most 3."""
+    out = []
+    for u in [props.get("url")] + list(props.get("links") or []):
+        m = TG_RE.match(u or "") if isinstance(u, str) else None
+        if m and (m.group(1), m.group(2)) not in out and m.group(1).lower() != "c":
+            out.append((m.group(1), m.group(2)))
+    return out[:3]
+
+
+def cached_tg_videos(channel, post_id):
+    """videos list from a cached tgpost answer (any age: the links are only refreshed by a page asking), or None."""
+    d = _read_json(_tg_path(channel, post_id))
+    v = d.get("videos") if d else None
+    return [e for e in v if isinstance(e, dict) and e.get("kind") == "file" and _clean_url(e.get("url"))] if isinstance(v, list) else None
+
+
 # ---------------- disk cache of X lookups ----------------
 
 def _xpath(post_id):
@@ -248,6 +398,11 @@ def x_ids(props):
     return ids[:3]
 
 
+def _tg_same(u, ch, tid):
+    m = TG_RE.match(u or "")
+    return bool(m and m.group(1) == ch and m.group(2) == tid)
+
+
 def apply_cached(feats):
     """Add file entries from cached X answers to each feature's `media` (disk only). Returns the number of features
     that carry media afterwards."""
@@ -261,6 +416,11 @@ def apply_cached(feats):
             if vids:
                 files.extend(vids)
                 base = [m for m in base if not (m["kind"] == "link" and _x_id(m["url"]) == pid)]
+        for ch, tid in tg_ids(p):
+            vids = cached_tg_videos(ch, tid)
+            if vids:
+                files.extend(vids)
+                base = [m for m in base if not (m["kind"] == "link" and _tg_same(m["url"], ch, tid))]
         media = merge(files, base)
         if media:
             p["media"] = media

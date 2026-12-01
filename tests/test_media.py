@@ -112,6 +112,34 @@ out.ph = {
   evilPoster: H({ url: "https://a.example/v.mp4", poster: 'https://a.example/p.jpg" onerror="alert(1)' }),
   evilId: H({ kind: "link", url: "https://x.com/u/status/" + X + '"><script>' }),
 };
+// 1.13.1: quiet fallbacks, Telegram video lookup, de-duplication
+out.tgUrl = [L.tgPostUrl("durov", "123"), L.tgPostUrl("a b", "1&x=2"), L.xPostUrl("123")];
+out.tgPriv = ["https://t.me/c/123456/789", "https://t.me/s/durov/5", "https://t.me/durov/77"].map(L.platform);
+out.collapse = {
+  dedupe: L.collapseLinks(["https://x.com/a/status/11111", "https://x.com/b/status/22222", "https://twitter.com/c/status/33333", "https://t.me/chan1/1", "https://t.me/chan2/2"]).map((r) => r.label),
+  firstUrl: L.collapseLinks([{ url: "https://t.me/chan1/1" }, { url: "https://t.me/chan2/2" }])[0].url,
+  hosts: L.collapseLinks(["https://v.redd.it/a", "https://www.v.redd.it/b", "https://www.facebook.com/x/1", "https://mobile.twitter.com/u/status/12345"]).map((r) => r.label),
+  bad: L.collapseLinks(["javascript:1", "", null, 5, {}, { url: "ftp://a/b" }, "https://a.example/x"]).map((r) => r.host),
+  notList: [L.collapseLinks(null), L.collapseLinks("x"), L.collapseLinks({})].map((r) => r.length),
+};
+out.interp = [
+  L.interpret({ found: true, videos: [{ type: "video", kind: "file", url: "https://v.example/a.mp4", mime: "video/mp4" }] }),
+  L.interpret({ found: true, videos: [] }), L.interpret({ found: false }), L.interpret({ retry: true, found: false, videos: [] }),
+  L.interpret({ retry: true, videos: [{ kind: "file", url: "https://v.example/a.mp4" }] }), L.interpret(null), L.interpret("x"),
+  L.interpret({ videos: [{ kind: "link", url: "https://t.me/a/1" }, { kind: "file", url: "javascript:1" }] }),
+].map((r) => [r.v && r.v.url, r.cache]);
+out.fresh = [L.fresh({ v: { url: "u" } }, 5), L.fresh({ v: null, t: 1000 }, 1000 + 599000), L.fresh({ v: null, t: 1000 }, 1000 + 600000), L.fresh({ v: null }, 5), L.fresh({ v: null, t: 9000 }, 5), L.fresh(null, 5), L.fresh({}, 5)];
+const G = (list) => M.html({ media: list });
+out.quiet = {
+  onlyPlain: G([{ kind: "link", url: "https://v.redd.it/a" }, { kind: "link", url: "https://www.facebook.com/x/videos/1" }, { kind: "link", url: "https://v.redd.it/b" }]),
+  mixed: G([{ kind: "link", url: "https://x.com/u/status/1234567890" }, { kind: "link", url: "https://t.me/durov/5" }, { kind: "link", url: "https://v.redd.it/z" }]),
+  cands: G([1, 2, 3].map((n) => ({ kind: "link", url: "https://x.com/u/status/12345678" + n })).concat([{ kind: "link", url: "https://t.me/durov/5" }])),
+  tg: G([{ kind: "link", url: "https://t.me/durov/5" }]),
+  file: G([{ kind: "file", url: "https://a.example/v.mp4" }]),
+  reddit: G([{ kind: "link", url: "https://www.reddit.com/r/test/comments/abcde/t/" }]),
+};
+out.itemApi = [typeof M.itemClass, typeof M.textClass, typeof M.isPost, typeof L.isPost, typeof L.fmt, typeof M.setHideText];
+out.post = [M.isPost({ url: "https://t.me/a/1", media: [{ kind: "file", url: "https://a.example/v.mp4" }] }), M.isPost({ url: "https://t.me/a/1" }), M.itemClass({ url: "https://x.com/u/status/1", media: [{ url: "https://a.example/v.mp4" }] }), M.textClass({ url: "https://example.org/", media: [{ url: "https://a.example/v.mp4" }] })];
 const src = JSON.stringify(out);
 process.stdout.write(src);
 """
@@ -190,9 +218,29 @@ if node:
     check('data-gtm-plat="tiktok"' in F["tt"] and 'data-gtm-id="7234567890123456789"' in F["tt"], "a TikTok video is a placeholder with the id")
     for k in ("file", "noposter", "x", "tg", "rd", "tt"):
         check("Watch on " in F[k] and 'target="_blank"' in F[k] and 'rel="noopener noreferrer"' in F[k] and "gtm-ph-label" in F[k] and "<iframe" not in F[k] and "<video" not in F[k], "placeholder %s has its label and Watch link and loads nothing" % k)
-    check(all("gtm-ph" not in x and "data-gtm-plat" not in x and "Watch on " in x and x.count("<a ") == 1 for x in F["other"]), "v.redd.it, Facebook, Instagram, Bluesky and a lookalike host stay a plain 'Watch on' link with no placeholder")
-    check("Watch on v.redd.it" in F["other"][0] and "Watch on x.com.evil.com" in F["other"][4], "the plain link names its host")
+    check(all("gtm-ph" not in x and "data-gtm-plat" not in x and "Watch on: " in x and x.count("<a ") == 1 and 'class="gtm-links"' in x for x in F["other"]), "v.redd.it, Facebook, Instagram, Bluesky and a lookalike host stay a plain 'Watch on:' link line with no placeholder")
+    check(">v.redd.it</a>" in F["other"][0] and ">x.com.evil.com</a>" in F["other"][4], "the plain link names its host")
     check(' onerror="' not in F["evilPoster"] and "&quot; onerror=&quot;alert(1)" in F["evilPoster"], "a hostile poster url is escaped inside its attribute")
     check("<script>" not in F["evilId"] and 'data-gtm-id="1234567890123456789"' in F["evilId"], "an id is digits only; text after it never reaches an attribute")
+
+    # 1.13.1
+    check(o["tgUrl"] == ["api/tgpost?c=durov&id=123", "api/tgpost?c=a%20b&id=1%26x%3D2", "api/xpost?id=123"], "tgpost and xpost lookup urls are relative and encoded: %s" % o["tgUrl"])
+    check(o["tgPriv"][0] is None and o["tgPriv"][1] is None and o["tgPriv"][2] == {"p": "tg", "ch": "durov", "id": "77"}, "a public t.me/<channel>/<id> post is Telegram; t.me/c/ (private) and t.me/s/ are not: %s" % o["tgPriv"])
+    C = o["collapse"]
+    check(C["dedupe"] == ["X", "Telegram"], "collapseLinks: 3 X posts and 2 Telegram posts become X, Telegram (one per site, x.com = twitter.com): %s" % C["dedupe"])
+    check(C["firstUrl"] == "https://t.me/chan1/1", "collapseLinks keeps the first url of a site")
+    check(C["hosts"] == ["v.redd.it", "facebook.com", "X"], "collapseLinks de-duplicates other hosts without www, and mobile.twitter.com is X: %s" % C["hosts"])
+    check(C["bad"] == ["a.example"] and C["notList"] == [0, 0, 0], "collapseLinks drops unsafe and non-string entries and tolerates non-lists: %s" % C)
+    check(o["interp"] == [["https://v.example/a.mp4", "keep"], [None, "miss"], [None, "miss"], [None, "none"], [None, "none"], [None, "miss"], [None, "miss"], [None, "miss"]], "an answer is read as found (kept), no video (miss, 10 minutes) or retry (never cached; a video in a retry answer is ignored): %s" % o["interp"])
+    check(o["fresh"] == [True, True, False, False, False, False, False], "cache freshness: found always; a miss for under 10 minutes; old/untimed/future/empty entries are stale: %s" % o["fresh"])
+    Q = o["quiet"]
+    check(Q["onlyPlain"].count("<a ") == 2 and Q["onlyPlain"].count("gtm-links") == 1 and "Watch on: " in Q["onlyPlain"] and " \u00b7 " in Q["onlyPlain"] and "could not be played" not in Q["onlyPlain"], "an item of unknown-platform links is one line, de-duplicated by host (3 links, 2 hosts)")
+    check(Q["mixed"].count('class="gtm-links"') == 1 and Q["mixed"].count("data-gtm-plat") == 2 and Q["mixed"].count("gtm-cand") == 2, "X and Telegram entries are small candidate placeholders; a plain link joins the item's single link line")
+    check(Q["cands"].count("gtm-cand") == 4 and "gtm-links" not in Q["cands"] and "could not be played" not in Q["cands"], "four candidates print no error and no link line before they are resolved")
+    check('gtm-cand' in Q["tg"] and 'data-gtm-plat="tg"' in Q["tg"] and "<iframe" not in Q["tg"], "a Telegram post is a candidate placeholder and loads no iframe from html()")
+    check("gtm-cand" not in Q["file"] and "gtm-cand" not in Q["reddit"], "file and Reddit placeholders are not candidates (Reddit, TikTok and file embeds are unchanged)")
+    check("could not be played" not in "".join(Q.values()), "html() never contains the error message")
+    check(o["itemApi"] == ["function"] * 6, "itemClass, textClass, isPost, logic.isPost, logic.fmt and setHideText still exist")
+    check(o["post"] == [True, False, " gtm-vid-item", ""], "isPost, itemClass and textClass still work: %s" % o["post"])
 
 print("%d checks, 0 failed" % ok)

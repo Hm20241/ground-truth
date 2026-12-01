@@ -4,8 +4,11 @@
 //                  Drawn as a real <video controls preload="metadata"> with its poster (or a first-frame preview via #t=0.1).
 // kind "youtube" : id is the 11-character video id. Drawn as a thumbnail with a play button; the reader's click on it
 //                  swaps in the youtube-nocookie.com frame.
-// kind "link"    : a video on a page. X posts are resolved through our own api/xpost (queue of 3) into a file embed;
-//                  Telegram, Reddit and TikTok posts get their own embed frame; anything else stays a "Watch on <host>" link.
+// kind "link"    : a candidate video on a page. X posts (api/xpost) and public Telegram posts (api/tgpost, never the post text) are
+//                  resolved through our own server (shared queue of 3) into a file embed. Reddit and TikTok posts get their own embed
+//                  frame; Telegram gets its frame only while the reader has the post text switched on. A candidate that gives no video is
+//                  silent: nothing is printed for it when the same item shows another video, otherwise one line "Watch on: X · Telegram"
+//                  (de-duplicated by host) is shown per item. The "could not be played here" message is only for a kind "file" <video> error, once per item.
 // NOTHING AUTOPLAYS. Only one <video> plays at a time. html() returns cheap placeholders (fixed-aspect box, a label and the
 // "Watch on" link, which is also the no-script fallback); one IntersectionObserver mounts the real embed when a placeholder
 // nears the viewport and one MutationObserver picks up placeholders that themes add later.
@@ -65,38 +68,103 @@
   };
   M.has = function (item) { return M.list(item).length > 0; };
   M.logic = { clean: clean, ytId: ytId, ytThumb: ytThumb, platform: platform, host: host, safeUrl: safeUrl, esc: esc };
+  // 1.13.1: quiet fallbacks. collapseLinks(list of urls or {url}) -> [{host, label, url}], one per site, first url wins (x.com and twitter.com are one "X").
+  var HOSTLABEL = { "x.com": "X", "twitter.com": "X", "t.me": "Telegram", "telegram.me": "Telegram", "reddit.com": "Reddit", "tiktok.com": "TikTok" };
+  function hostLabel(h) { h = String(h || "").toLowerCase().replace(/^(?:www|mobile|m|old|new|np)\./, ""); return HOSTLABEL[h] || h; }
+  function collapseLinks(list) {
+    var out = [], seen = {};
+    (Array.isArray(list) ? list : []).forEach(function (e) {
+      var u = safeUrl(typeof e === "string" ? e : e && e.url), h = host(u), lab = hostLabel(h);
+      if (!u || !h || seen[lab]) return; seen[lab] = 1; out.push({ host: h, label: lab, url: u });
+    });
+    return out;
+  }
+  function linksHtml(arr) {
+    return "Watch on: " + arr.map(function (a) { return '<a class="gtm-link" href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer" aria-label="Watch on ' + esc(a.label) + ' (opens in a new tab)">' + esc(a.label) + "</a>"; }).join(" \u00b7 ");
+  }
+  // lookup urls (relative, so they follow the page's own base) and how an answer is read and cached
+  function xPostUrl(id) { return "api/xpost?id=" + encodeURIComponent(id); }
+  function tgPostUrl(ch, id) { return "api/tgpost?c=" + encodeURIComponent(ch) + "&id=" + encodeURIComponent(id); }
+  var MISS_MS = 600000, SHORT_MS = 30000;
+  // answer {videos, found, retry} -> { v: first file video or null, cache: "keep" (found) | "miss" (no video: 10 minutes) | "none" (retry: not cached) }
+  function interpret(d) {
+    if (d && d.retry) return { v: null, cache: "none" };
+    var vs = d && Array.isArray(d.videos) ? d.videos : [], v = null;
+    for (var i = 0; i < vs.length && !v; i++) { var c = clean(vs[i]); if (c && c.kind === "file") v = c; }
+    return { v: v, cache: v ? "keep" : "miss" };
+  }
+  // a stored answer {v, t} is usable when it found a video, or is a miss younger than 10 minutes (an old entry with no time is stale)
+  function fresh(e, now) { if (!e || typeof e !== "object" || !("v" in e)) return false; if (e.v) return true; return typeof e.t === "number" && now >= e.t && now - e.t < MISS_MS; }
+  M.logic.collapseLinks = collapseLinks; M.logic.hostLabel = hostLabel; M.logic.linksHtml = linksHtml; M.logic.xPostUrl = xPostUrl; M.logic.tgPostUrl = tgPostUrl;
+  M.logic.interpret = interpret; M.logic.fresh = fresh;
 
   // ---- html: cheap placeholders, nothing loaded ----
   function watchLink(m) {
     return '<a class="gtm-link" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">Watch on ' + esc(m.source || host(m.url) || "the source") +
       (m.title ? ": " + esc(m.title) : "") + ' <span class="gtm-ext">(opens in a new tab)</span></a>';
   }
-  function one(m, compact) {
-    var pl = m.kind === "link" ? platform(m.url) : null;
-    if (m.kind === "link" && !pl) return '<div class="gtm-plainlink">' + watchLink(m) + "</div>";   // nothing we can embed: the link, no box
+  function one(m, compact, pl) {
+    var cand = !!pl && (pl.p === "x" || pl.p === "tg");   // may resolve to a video, or to nothing: no box until it does
     var a = ' data-gtm-kind="' + m.kind + '"';
     if (m.kind === "youtube") a += ' data-gtm-id="' + esc(m.id) + '"';
     else if (m.kind === "file") a += ' data-gtm-url="' + esc(m.url) + '" data-gtm-mime="' + esc(m.mime || "") + '"' + (m.poster ? ' data-gtm-poster="' + esc(m.poster) + '"' : "");
     else a += ' data-gtm-plat="' + pl.p + '" data-gtm-id="' + esc(pl.id) + '"' + (pl.ch ? ' data-gtm-ch="' + esc(pl.ch) + '"' : "");
     a += ' data-gtm-open="' + esc(m.url) + '"' + (m.title ? ' data-gtm-title="' + esc(m.title) + '"' : "");
-    return '<div class="gtm-ph' + (compact ? " gtm-compact" : "") + '"' + a + '><span class="gtm-ph-label">Video</span>' + watchLink(m) + "</div>";
+    return '<div class="gtm-ph' + (cand ? " gtm-cand" : "") + (compact ? " gtm-compact" : "") + '"' + a + '><span class="gtm-ph-label">Video</span>' + watchLink(m) + "</div>";
   }
   M.html = function (item, opts) {
     var l = M.list(item); if (!l.length) return "";
     injectCss();
-    var compact = !!(opts && opts.compact);
-    return '<div class="gtm">' + l.map(function (m) { return one(m, compact); }).join("") + "</div>";
+    var compact = !!(opts && opts.compact), phs = [], plain = [];
+    l.forEach(function (m) {
+      var pl = m.kind === "link" ? platform(m.url) : null;
+      if (m.kind === "link" && !pl) plain.push(m); else phs.push(one(m, compact, pl));   // nothing we can embed: only a link, shared in one line
+    });
+    var line = collapseLinks(plain);
+    return '<div class="gtm">' + phs.join("") + (line.length ? '<div class="gtm-links">' + linksHtml(line) + "</div>" : "") + "</div>";
   };
 
   // ---- everything below needs a real document ----
   var mounted = [];            // placeholders that currently hold a real embed
   function setLive(ph, on) { if (ph && ph.classList) ph.classList[on ? "add" : "remove"]("gtm-live"); }
-  function fallback(ph, openUrl) {
-    removeBar(ph);
+  function groupOf(ph) { return ph && ph.closest ? ph.closest(".gtm") : null; }
+  function unload(ph) { var vid = ph.querySelector("video"); removeBar(ph); if (vid) { try { vid.removeAttribute("src"); vid.load(); } catch (e) { /* ignore */ } } }
+  // An entry that cannot be shown as a video disappears quietly; settle() decides what the item shows instead.
+  function die(ph) {
+    unload(ph);
+    var i = mounted.indexOf(ph); if (i >= 0) mounted.splice(i, 1);
+    ph.className = "gtm-ph gtm-gone"; ph.style.aspectRatio = ""; ph.innerHTML = "";
+    (ph.__gtm || (ph.__gtm = {})).state = "dead";
+    settle(groupOf(ph));
+  }
+  // The one loud message: a kind "file" video whose <video> errored, once per item (a second one just goes away).
+  function errMsg(ph, openUrl) {
+    var g = groupOf(ph);
+    if (g && g.querySelector(".gtm-err")) { die(ph); return; }
+    unload(ph);
     ph.className = "gtm-ph gtm-plain" + (ph.classList.contains("gtm-compact") ? " gtm-compact" : "");
     ph.style.aspectRatio = "";
     ph.innerHTML = '<p class="gtm-err">This video could not be played here.' + (openUrl ? ' <a href="' + esc(openUrl) + '" target="_blank" rel="noopener noreferrer">Open at the source</a>' : "") + "</p>";
     if (ph.__gtm) ph.__gtm.state = "failed";
+    settle(g);
+  }
+  // Once every entry of one item has resolved: any shown video (or the error message) means the dead entries stay silent; otherwise one line of links.
+  function settle(g) {
+    if (!g || !g.querySelectorAll) return;
+    var phs = g.querySelectorAll(".gtm-ph"), shown = 0, failed = false, urls = [];
+    for (var i = 0; i < phs.length; i++) {
+      var s = phs[i].__gtm && phs[i].__gtm.state;
+      if (!s || s === "pending") return;   // still waiting for one
+      if (s === "on") shown++; else if (s === "failed") failed = true; else { var u = phs[i].getAttribute("data-gtm-open"); if (u) urls.push(u); }
+    }
+    var line = g.querySelector(".gtm-links");
+    if (shown || failed) { if (line) line.hidden = true; return; }
+    var all = [];
+    if (line) { var as = line.querySelectorAll("a"); for (var j = 0; j < as.length; j++) all.push(as[j].getAttribute("href")); }
+    var res = collapseLinks(all.concat(urls));
+    if (!res.length) { if (line) line.hidden = true; return; }
+    if (!line) { line = document.createElement("div"); line.className = "gtm-links"; g.appendChild(line); }
+    line.innerHTML = linksHtml(res); line.hidden = false;
   }
   function pauseOthers(except) {
     var vs = document.querySelectorAll("video");
@@ -112,8 +180,8 @@
 
   function mountFile(ph, m) {
     var st = ph.__gtm, open = m.open || m.url, v = document.createElement("video"), url = m.url, mime = m.mime || "";
-    if (/^http:\/\//i.test(url) && location.protocol === "https:") { fallback(ph, open); return; }   // an https page may not load an http video
-    if ((HLS_RE.test(url) || /mpegurl/i.test(mime)) && !(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"))) { fallback(ph, open); return; }
+    if (/^http:\/\//i.test(url) && location.protocol === "https:") { die(ph); return; }   // an https page may not load an http video
+    if ((HLS_RE.test(url) || /mpegurl/i.test(mime)) && !(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"))) { die(ph); return; }
     if (!ph.__gtmOrig) ph.__gtmOrig = ph.innerHTML;
     v.controls = true; v.playsInline = true; v.preload = "metadata"; v.autoplay = false;
     v.setAttribute("playsinline", ""); v.setAttribute("referrerpolicy", "no-referrer"); v.referrerPolicy = "no-referrer";
@@ -172,48 +240,61 @@
     st.state = "on"; mounted.push(ph);
   }
 
-  // X posts: ask our own server, at most MAX_LOOKUPS at a time, cached in memory and in sessionStorage
-  var xMem = {}, xWait = [], xActive = 0;
-  function xGet(id) { try { var s = sessionStorage.getItem("gtm-x:" + id); if (s) { var o = JSON.parse(s); if (o && "v" in o) return o; } } catch (e) { /* no storage */ } return null; }
-  function xPut(id, v) { try { sessionStorage.setItem("gtm-x:" + id, JSON.stringify({ v: v })); } catch (e) { /* no storage */ } }
-  function xPump() {
-    while (xActive < MAX_LOOKUPS && xWait.length) {
-      (function (id) {
-        xActive++;
-        var done = function (v, ok) { xActive--; var e = xMem[id]; e.v = v; e.done = true; if (ok) xPut(id, v); var cbs = e.cbs; e.cbs = []; cbs.forEach(function (cb) { cb(v); }); xPump(); };
+  // X and Telegram posts: ask our own server, at most MAX_LOOKUPS at a time in all, cached in memory and in sessionStorage.
+  // Found answers are kept; "no video" for 10 minutes; a failed lookup or retry:true only briefly in memory, never in storage.
+  var lkMem = {}, lkWait = [], lkActive = 0;
+  function lkGet(key) { try { var s = sessionStorage.getItem("gtm-" + key); if (s) { var o = JSON.parse(s); if (fresh(o, Date.now())) return o; } } catch (e) { /* no storage */ } return null; }
+  function lkPut(key, v) { try { sessionStorage.setItem("gtm-" + key, JSON.stringify({ v: v, t: Date.now() })); } catch (e) { /* no storage */ } }
+  function lkPump() {
+    while (lkActive < MAX_LOOKUPS && lkWait.length) {
+      (function (w) {
+        lkActive++;
+        var done = function (v, cache) {
+          lkActive--; var e = lkMem[w.key];
+          e.v = v; e.done = true; e.exp = cache === "keep" ? Infinity : Date.now() + (cache === "miss" ? MISS_MS : SHORT_MS);
+          if (cache === "keep" || cache === "miss") lkPut(w.key, v);
+          var cbs = e.cbs; e.cbs = []; cbs.forEach(function (cb) { cb(v); }); lkPump();
+        };
         var req;
-        try { req = fetch("api/xpost?id=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
-        catch (e) { done(null, false); return; }
-        req.then(function (d) {
-          var v = null, vs = d && Array.isArray(d.videos) ? d.videos : [];
-          for (var i = 0; i < vs.length && !v; i++) { var c = clean(vs[i]); if (c && c.kind === "file") v = c; }
-          done(v, true);
-        }, function () { done(null, false); });
-      })(xWait.shift());
+        try { req = fetch(w.url, { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
+        catch (e) { done(null, "none"); return; }
+        req.then(function (d) { var r = interpret(d); done(r.v, r.cache); }, function () { done(null, "none"); });
+      })(lkWait.shift());
     }
   }
-  function xLookup(id, cb) {
-    var e = xMem[id];
-    if (!e) { var s = xGet(id); e = xMem[id] = s ? { done: true, v: s.v, cbs: [] } : { done: false, v: null, cbs: [] }; if (!e.done) xWait.push(id); }
+  function lkLookup(key, url, cb) {
+    var e = lkMem[key];
+    if (e && e.done && e.exp < Date.now()) { delete lkMem[key]; e = null; }
+    if (!e) { var s = lkGet(key); e = lkMem[key] = s ? { done: true, v: s.v, exp: s.v ? Infinity : s.t + MISS_MS, cbs: [] } : { done: false, v: null, exp: 0, cbs: [] }; if (!e.done) lkWait.push({ key: key, url: url }); }
     if (e.done) { cb(e.v); return; }
-    e.cbs.push(cb); xPump();
+    e.cbs.push(cb); lkPump();
   }
-  function mountX(ph) {
+  function mountLookup(ph, key, url) {
     var st = ph.__gtm; st.state = "pending";
-    xLookup(ph.getAttribute("data-gtm-id"), function (v) {
+    lkLookup(key, url, function (v) {
       if (!ph.isConnected) return;
-      if (!v) { st.state = "static"; ph.classList.add("gtm-plain"); return; }   // no video on that post, or the lookup failed: the link stays
+      if (!v) { die(ph); return; }   // no video on that post, or the lookup failed: stay quiet
+      ph.classList.remove("gtm-cand", "gtm-pend");
       ensureRoom();
       mountFile(ph, { url: v.url, mime: v.mime, poster: v.poster, title: ph.getAttribute("data-gtm-title") || v.title, open: ph.getAttribute("data-gtm-open") });
+      settle(groupOf(ph));
     });
+  }
+  function textHidden() { return document.body && document.body.classList ? document.body.classList.contains("gtm-hide-text") : M.hideText(); }
+  // the reader turned the post text on: an unresolved Telegram post may use its own frame again
+  function reviveTg() {
+    if (!document.querySelectorAll) return;
+    var l = document.querySelectorAll('.gtm-ph[data-gtm-plat="tg"]');
+    for (var i = 0; i < l.length; i++) {
+      var p = l[i];
+      if (p.isConnected && p.__gtm && p.__gtm.state === "dead") { p.className = "gtm-ph"; p.__gtm.state = ""; ensureRoom(); mountPost(p, "tg"); settle(groupOf(p)); }
+    }
   }
 
   function unmount(ph) {
     var i = mounted.indexOf(ph); if (i >= 0) mounted.splice(i, 1);
-    var vid = ph.querySelector("video");
-    removeBar(ph);
+    unload(ph);
     ph.innerHTML = ph.__gtmOrig || ""; ph.className = ph.className.replace(/\s*gtm-(on|onframe|live)\b/g, ""); ph.style.aspectRatio = "";
-    if (vid) { try { vid.removeAttribute("src"); vid.load(); } catch (e) { /* ignore */ } }
     ph.__gtm = { state: "" };
   }
   function distance(ph) { var r = ph.getBoundingClientRect(), h = window.innerHeight || 800; return Math.abs(r.top + r.height / 2 - h / 2); }
@@ -230,7 +311,7 @@
       unmount(best);
     }
   }
-  function mount(ph) {
+  function mountOne(ph) {
     if (!ph.isConnected) return;
     var st = ph.__gtm || (ph.__gtm = { state: "" });
     if (st.state) return;
@@ -238,12 +319,25 @@
     ensureRoom();
     if (kind === "file") mountFile(ph, { url: ph.getAttribute("data-gtm-url"), mime: ph.getAttribute("data-gtm-mime"), poster: ph.getAttribute("data-gtm-poster"), title: ph.getAttribute("data-gtm-title"), open: ph.getAttribute("data-gtm-open") });
     else if (kind === "youtube") mountYoutube(ph);
-    else if (kind === "link") { var pl = ph.getAttribute("data-gtm-plat"); if (pl === "x") mountX(ph); else if (pl === "tg" || pl === "reddit" || pl === "tiktok") mountPost(ph, pl); else st.state = "static"; }
+    else if (kind === "link") {
+      var pl = ph.getAttribute("data-gtm-plat"), id = ph.getAttribute("data-gtm-id"), ch = ph.getAttribute("data-gtm-ch") || "";
+      if (pl === "x") mountLookup(ph, "x:" + id, xPostUrl(id));
+      else if (pl === "tg") { if (textHidden()) mountLookup(ph, "tg:" + ch + "/" + id, tgPostUrl(ch, id)); else mountPost(ph, "tg"); }
+      else if (pl === "reddit" || pl === "tiktok") mountPost(ph, pl);
+      else die(ph);
+    }
+  }
+  // one visible entry mounts the whole item, so its entries settle together
+  function mount(ph) {
+    var g = groupOf(ph), l = g ? g.querySelectorAll(".gtm-ph") : [ph];
+    for (var i = 0; i < l.length; i++) mountOne(l[i]);
+    settle(g);
   }
 
   var io = null;
   function watch(ph) {
     if (ph.__gtmWatched) return; ph.__gtmWatched = true;
+    if (ph.classList.contains("gtm-cand")) ph.classList.add("gtm-pend");   // script is here: hide the plain link while it is being looked up
     if (io) io.observe(ph); else mount(ph);
   }
   function scan(root) {
@@ -271,6 +365,8 @@
       ".gtm-yt-glyph{position:absolute;left:50%;top:50%;width:64px;height:44px;margin:-22px 0 0 -32px;border-radius:12px;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}" +
       ".gtm-yt:hover .gtm-yt-glyph,.gtm-yt:focus-visible .gtm-yt-glyph{background:#e00}.gtm-yt:focus-visible{outline:3px solid #4da3ff;outline-offset:-3px}" +
       ".gtm-fr{display:block;border:0;width:100%;max-width:100%;background:#000}.gtm-fr-yt{height:100%}.gtm-fr-tg{min-height:300px;background:transparent}.gtm-fr-rd,.gtm-fr-tt{background:transparent}" +
+      ".gtm-ph.gtm-cand{display:block;aspect-ratio:auto;min-height:2px;max-height:none;margin:2px 0;border:0;background:none;padding:0;text-align:left;overflow:visible}.gtm-cand .gtm-ph-label{display:none}.gtm-cand.gtm-pend>*{display:none}.gtm-gone{display:none!important}" +
+      ".gtm-links{font:600 12.5px/1.3 system-ui,-apple-system,sans-serif;margin:4px 0;opacity:.85}.gtm-links[hidden]{display:none}" +
       ".gtm-err{font:13px/1.4 system-ui,sans-serif;margin:6px 0;opacity:.85;color:inherit}.gtm-err a{color:inherit}" +
       "@media (prefers-reduced-motion:reduce){.gtm-ph,.gtm-ph *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}";
     document.head.appendChild(s);
@@ -293,7 +389,7 @@
     on("play", start); on("playing", start);
     var stop = function (v, ph) { setLive(ph, false); };
     on("pause", stop); on("ended", stop);
-    on("error", function (v, ph) { if (ph && ph.__gtm) fallback(ph, ph.getAttribute("data-gtm-open")); });
+    on("error", function (v, ph) { if (ph && ph.__gtm) { if (ph.getAttribute("data-gtm-kind") === "link") die(ph); else errMsg(ph, ph.getAttribute("data-gtm-open")); } });
     // a click inside a cross-origin post frame moves focus into it (window blur, activeElement = the iframe): that is the reader using it, so hold list repaints until they click back out
     if (typeof window.addEventListener === "function") {
       window.addEventListener("blur", function () { setTimeout(function () { var a = document.activeElement, ph = a && a.tagName === "IFRAME" && a.closest ? a.closest(".gtm-onframe") : null; if (ph) setLive(ph, true); }, 0); });
@@ -336,6 +432,7 @@
     var on = M.hideText();
     document.body.classList.toggle("gtm-hide-text", on);
     var b = document.getElementById("gtm-textbtn");
+    if (!on) reviveTg();
     if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Video posts: text hidden. Show text" : "Video posts: text shown. Hide text"; }
   }
   function textToggle() {

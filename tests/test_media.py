@@ -39,7 +39,7 @@ global.document = {
   documentElement: null,
 };
 require(process.argv[1]);
-const M = window.GTMedia, L = M.logic, YT = "dQw4w9WgXcQ";
+const M = window.GTMedia, L = M.logic, YT = "Zk3pL9vQw2A";
 const out = {};
 out.api = [typeof M.html, typeof M.list, typeof M.has, typeof L.ytId, typeof L.platform, typeof L.ytThumb];
 out.clicks = clickHandlers;
@@ -120,7 +120,7 @@ if node:
     r = subprocess.run([node, "-e", JS, SRC], capture_output=True, text=True, timeout=60)
     check(r.returncode == 0, "node runs media.js under a stub DOM: " + r.stderr[-400:])
     o = json.loads(r.stdout)
-    YT = "dQw4w9WgXcQ"
+    YT = "Zk3pL9vQw2A"
 
     check(o["api"] == ["function"] * 6, "GTMedia.html, list, has and logic.ytId, platform, ytThumb exist")
     check(o["clicks"] == 1, "one page-wide click handler is wired")

@@ -514,9 +514,9 @@ check(med('<media:content url="https://v.example/p.jpg" medium="image"/><enclosu
       "image and audio attachments are not video")
 check(med('<enclosure url="https://v.example/live/master.m3u8" type="application/vnd.apple.mpegurl"/>')[0]["url"].endswith(".m3u8"),
       "HLS enclosure kept as kind file")
-check(med('<yt:videoId>dQw4w9WgXcQ</yt:videoId>') == [{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ",
-                                                      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}], "yt:videoId")
-check(med('<media:player url="https://www.youtube.com/v/dQw4w9WgXcQ?version=3"/>')[0]["id"] == "dQw4w9WgXcQ", "media:player youtube")
+check(med('<yt:videoId>Zk3pL9vQw2A</yt:videoId>') == [{"type": "video", "kind": "youtube", "id": "Zk3pL9vQw2A",
+                                                      "url": "https://www.youtube.com/watch?v=Zk3pL9vQw2A"}], "yt:videoId")
+check(med('<media:player url="https://www.youtube.com/v/Zk3pL9vQw2A?version=3"/>')[0]["id"] == "Zk3pL9vQw2A", "media:player youtube")
 at = wire.parse_feed(b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A</title><link rel="alternate" href="https://x.example/b"/>'
                      b'<link rel="enclosure" type="video/mp4" href="https://v.example/at.mp4"/><updated>2026-11-20T05:00:00Z</updated></entry></feed>')
 check(at[0]["media"][0]["url"] == "https://v.example/at.mp4" and at[0]["url"] == "https://x.example/b",
@@ -562,7 +562,7 @@ check("poster" not in med('<media:thumbnail url="%s"/><media:content url="https:
       "poster" not in med('<media:thumbnail url="%s"/><enclosure url="https://v.example/c.mp4" type="video/mp4"/><enclosure url="https://v.example/i.jpg" type="image/jpeg"/>' % PX)[0] and
       "poster" not in med('<itunes:image xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" href="%s"/><enclosure url="https://v.example/c.mp4" type="video/mp4"/>' % PX)[0],
       "an item-level thumbnail / image / image enclosure outside the video's own element is never a poster")
-check("poster" not in med('<media:content url="https://www.youtube.com/embed/dQw4w9WgXcQ"><media:thumbnail url="%s"/></media:content>' % PX)[0], "a YouTube entry never gets a poster")
+check("poster" not in med('<media:content url="https://www.youtube.com/embed/Zk3pL9vQw2A"><media:thumbnail url="%s"/></media:content>' % PX)[0], "a YouTube entry never gets a poster")
 check("poster" not in med('<media:group><media:content url="https://v.example/a.mp4" type="video/mp4"/></media:group><media:group><media:content url="https://v.example/b.mp4" type="video/mp4"/>'
                           '<media:thumbnail url="%s"/></media:group>' % PX)[0], "a thumbnail of ANOTHER media:group is not used")
 for bp in ("javascript:alert(1)", "ftp://x.example/a.jpg", "data:image/png;base64,AAAA", "https://x.example/" + "a" * 500):
@@ -576,9 +576,9 @@ check(med('<description>&lt;video src="https://v.example/e.mp4" poster="https://
       "escaped HTML: <video poster> read, entities decoded")
 check(wire.merge_media([{"type": "video", "kind": "file", "url": "https://v.example/a.mp4"}], [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}]) ==
       [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}], "merge_media: a duplicate copy lends its poster")
-check(wire.merge_media([{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "poster": PX},
+check(wire.merge_media([{"type": "video", "kind": "youtube", "id": "Zk3pL9vQw2A", "url": "https://www.youtube.com/watch?v=Zk3pL9vQw2A", "poster": PX},
                         {"type": "video", "kind": "file", "url": "https://v.example/b.mp4", "poster": "javascript:x"}]) ==
-      [{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+      [{"type": "video", "kind": "youtube", "id": "Zk3pL9vQw2A", "url": "https://www.youtube.com/watch?v=Zk3pL9vQw2A"},
        {"type": "video", "kind": "file", "url": "https://v.example/b.mp4"}], "merge_media: posters on YouTube entries or with a bad URL are dropped")
 PA = {"id": "p1", "title": "Rebels seize northern town after heavy fighting overnight", "source": "x", "ts_ms": NOW * 1000 - 2 * H * 1000, "countries": [], "also_in": []}
 PB = dict(PA, id="p2", source="y", ts_ms=PA["ts_ms"] + 60000, media=[{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}])

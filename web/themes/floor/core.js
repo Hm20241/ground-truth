@@ -96,6 +96,18 @@
     return fetch("api/" + p, { cache: "no-store", signal: c ? c.signal : undefined }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
       .then((j) => { clearTimeout(t); return j; }, (e) => { clearTimeout(t); throw (e && e.name === "AbortError" ? new Error("no answer in 60 s") : e); }); });
   let raf = 0;
+  // 1.14.1, "add country name and flag to news ticker": geo/theatres.json (the table the Classic theme reads) gives each ISO
+  // alpha-3 its alpha-2 and a name; a flag is the two regional-indicator letters of the alpha-2. board.js loads it once, then the board repaints.
+  const CCT = { a3: {}, a2of: {} };
+  // the same short names as Classic's SHORT and Dispatch's SHORTNAME, so "United States of America" reads "United States" everywhere
+  const SHORT = { USA: "United States", COD: "DR Congo" };
+  WF.ccName = (a3) => SHORT[a3] || (CCT.a3[a3] || [])[3] || "";
+  WF.ccFlag = (a3) => { const c = CCT.a2of[a3]; return /^[A-Z]{2}$/.test(c || "") ? String.fromCodePoint(...[...c].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : ""; };
+  // [flag, name] for the first country of a log entry (i.cc is an alpha-3), or null: no country, no prefix, never a bare code
+  WF.ccTag = (i) => { const a3 = i && i.cc, name = (a3 && WF.ccName(a3)) || (i && i.cname) || ""; return name ? [a3 ? WF.ccFlag(a3) : "", name] : null; };
+  // the same as HTML for a row's meta line or a popup: the flag hidden from assistive technology, then the name; "" when there is none
+  WF.ccHtml = (i) => { const t = WF.ccTag(i); return t ? (t[0] ? `<span aria-hidden="true">${esc(t[0])}</span> ` : "") + esc(t[1]) : ""; };
+  WF.ccSet = (t) => { CCT.a3 = t.a3 || {}; CCT.a2of = {}; Object.entries(t.a2 || {}).forEach(([c2, c3]) => { CCT.a2of[c3] = c2; }); WF.renderSoon(); };  // board.js fetches the table
   WF.renderSoon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (WF.render) WF.render(); }); };
   // name -> [path, pick]: pick takes the reply to the part the page uses
   const feedOf = (n) => ["feed/" + n, (r) => r.data || {}];

@@ -140,6 +140,33 @@ out.quiet = {
 };
 out.itemApi = [typeof M.itemClass, typeof M.textClass, typeof M.isPost, typeof L.isPost, typeof L.fmt, typeof M.setHideText];
 out.post = [M.isPost({ url: "https://t.me/a/1", media: [{ kind: "file", url: "https://a.example/v.mp4" }] }), M.isPost({ url: "https://t.me/a/1" }), M.itemClass({ url: "https://x.com/u/status/1", media: [{ url: "https://a.example/v.mp4" }] }), M.textClass({ url: "https://example.org/", media: [{ url: "https://a.example/v.mp4" }] })];
+// 1.13.2: video.twimg.com plays only through the same-origin relay
+const TW = "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/640x360/a.mp4?tag=12", XP = "1234567890123456789", RL = "api/xv?id=" + XP + "&i=0";
+const cf = (m) => L.clean(Object.assign({ type: "video", kind: "file" }, m));
+out.relay = {
+  keep: cf({ url: TW, relay: RL }).relay, dropAbs: cf({ url: TW, relay: "https://evil.example/api/xv?id=1" }).relay, dropOther: cf({ url: TW, relay: "api/other?x=1" }).relay,
+  dropNum: cf({ url: TW, relay: 5 }).relay, dropQuote: cf({ url: TW, relay: 'api/xv?id=1"onerror=' }).relay, dropSlash: cf({ url: TW, relay: "//evil.example/api/xv?" }).relay,
+  linkNo: L.clean({ kind: "link", url: "https://x.com/u/status/12345", relay: RL }).relay,
+};
+out.src = [
+  L.videoSrc({ url: TW, relay: RL }), L.videoSrc({ url: TW }), L.videoSrc({ url: "https://cdn.example/a.mp4" }), L.videoSrc({ url: "https://cdn.example/a.mp4", relay: RL }),
+  L.videoSrc({ url: "https://video.twimg.com.evil.example/a.mp4" }), L.videoSrc({ url: "https://VIDEO.TWIMG.COM/a.mp4" }), L.videoSrc({ url: "https://pbs.twimg.com/a.mp4" }),
+  L.videoSrc({ url: TW, relay: "https://x.example/api/xv?a=1" }), L.videoSrc(null), L.videoSrc({}),
+];
+out.relayFor = [L.relayFor(XP, 0), L.relayFor(XP, 2), L.relayFor("abc", 0), L.relayFor(XP, -1), L.relayFor("", 0)];
+const itw = (d, id) => L.interpret(d, id);
+out.twInterp = [
+  itw({ found: true, videos: [{ type: "video", kind: "file", url: TW, mime: "video/mp4" }] }, XP),
+  itw({ found: true, videos: [{ kind: "link", url: "https://x.com/u/status/12345" }, { type: "video", kind: "file", url: TW }] }, XP),
+  itw({ found: true, videos: [{ type: "video", kind: "file", url: TW, relay: "api/xv?id=" + XP + "&i=3" }] }, XP),
+  itw({ found: true, videos: [{ type: "video", kind: "file", url: TW }] }),
+  itw({ found: true, videos: [{ type: "video", kind: "file", url: TW, relay: "https://evil.example/x" }] }, "abc"),
+].map((r) => [r.v && r.v.relay, r.v && r.v.url, r.cache]);
+const PRE = { url: "https://example.org/geo/1", media: [{ type: "video", kind: "file", url: TW, relay: RL, poster: "https://pbs.twimg.com/p.jpg" }] };
+const hp = M.html(PRE);
+const NOREL = M.html({ url: "https://x.com/u/status/" + XP, media: [{ type: "video", kind: "file", url: TW }] });
+const NOPOST = M.html({ url: "https://example.org/geo/1", media: [{ type: "video", kind: "file", url: TW }] });
+out.pre = { withRelay: hp, noRelayPost: NOREL, noRelayNoPost: NOPOST, kinds: M.list({ url: "https://x.com/u/status/" + XP, media: [{ type: "video", kind: "file", url: TW }, { kind: "link", url: "https://x.com/u/status/" + XP }] }).map((m) => m.kind + ":" + m.url) };
 const src = JSON.stringify(out);
 process.stdout.write(src);
 """
@@ -242,5 +269,20 @@ if node:
     check("could not be played" not in "".join(Q.values()), "html() never contains the error message")
     check(o["itemApi"] == ["function"] * 6, "itemClass, textClass, isPost, logic.isPost, logic.fmt and setHideText still exist")
     check(o["post"] == [True, False, " gtm-vid-item", ""], "isPost, itemClass and textClass still work: %s" % o["post"])
+
+    # 1.13.2
+    R = o["relay"]
+    check(R["keep"] == "api/xv?id=1234567890123456789&i=0", "clean keeps a relay that starts with api/xv?")
+    check(all(not R.get(k) for k in ("dropAbs", "dropOther", "dropNum", "dropQuote", "dropSlash", "linkNo")), "clean drops absolute, other-path, non-string, quoted and protocol-relative relays, and relays on link entries: %s" % R)
+    TWU = "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/640x360/a.mp4?tag=12"
+    RLU = "api/xv?id=1234567890123456789&i=0"
+    check(o["src"] == [RLU, "", "https://cdn.example/a.mp4", RLU, "https://video.twimg.com.evil.example/a.mp4", "", "https://pbs.twimg.com/a.mp4", "", "", ""], "videoSrc: relay first; a video.twimg.com url alone gives no src (any case); other hosts and lookalikes are used as is; bad relay ignored: %s" % o["src"])
+    check(o["relayFor"] == [RLU, "api/xv?id=1234567890123456789&i=2", "", "", ""], "relayFor builds api/xv?id=<post>&i=<index> only for a digit id and sane index")
+    check(o["twInterp"] == [[RLU, TWU, "keep"], ["api/xv?id=1234567890123456789&i=1", TWU, "keep"], ["api/xv?id=1234567890123456789&i=3", TWU, "keep"], [None, None, "miss"], [None, None, "miss"]], "an X answer's twimg video gets the relay (given, or built from the post id and its index in the list); without either it is not usable: %s" % o["twInterp"])
+    P2 = o["pre"]
+    check('data-gtm-relay="%s"' % RLU.replace("&", "&amp;") in P2["withRelay"] and "<video" not in P2["withRelay"] and ' src="' not in P2["withRelay"], "a pre-resolved twimg file with a relay is a file placeholder carrying the relay, and html() puts no src anywhere")
+    check('data-gtm-plat="x"' in P2["noRelayPost"] and 'data-gtm-kind="file"' not in P2["noRelayPost"] and "data-gtm-url" not in P2["noRelayPost"], "a twimg file with no relay on an item whose url is an X post resolves via that post (candidate placeholder, no file)")
+    check("data-gtm-plat" not in P2["noRelayNoPost"] and "data-gtm-url" not in P2["noRelayNoPost"] and "gtm-links" in P2["noRelayNoPost"], "a twimg file with no relay and no post url becomes a plain link, never a file placeholder")
+    check(P2["kinds"] == ["link:https://x.com/u/status/1234567890123456789"], "the converted twimg entry and the item's own X link collapse into one: %s" % P2["kinds"])
 
 print("%d checks, 0 failed" % ok)

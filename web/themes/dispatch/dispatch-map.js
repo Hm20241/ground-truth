@@ -320,7 +320,7 @@
   function eventCard(id) {
     const f = ((S.events || {}).features || []).find((x) => x.properties.id === id); if (!f) return null;
     const p = f.properties, place = p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, from = G.pinSource(p);
-    return { ll: f.geometry.coordinates, html: card(`<i class="dot f-${G.fam(p.category)}"></i>${esc(G.cat(p.category)[0])}`, p.title,
+    return { ll: f.geometry.coordinates, html: card(`<i class="dot f-${G.fam(p.category)}"></i>${G.ctryHtml({ cc: [p.country, p.country_name] }) ? G.ctryHtml({ cc: [p.country, p.country_name] }) + " · " : ""}${esc(G.cat(p.category)[0])}`, p.title,
       [[esc(place || ""), esc(G.thName(p.theatre))].filter(Boolean).join(" · "),
         p.ts_ms ? (p.ts_source === "date" ? `${esc(G.dayOnly(p.ts_ms))} (date only)` : `${esc(G.when(p.ts_ms))} ${G.zlabel()} (${esc(G.ago(p.ts_ms))})`) : "No time given",
         // a pin from one of the other sources names it, with its credit; none means the source map

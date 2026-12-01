@@ -109,6 +109,13 @@ check("${vid(p, { compact: true })}</li>`" in APP and "${vid(i, { compact: true 
 check("▶ Video" in APP and "VID_BADGE" in APP, "video rows carry a text label, not colour only")
 check('data-fv="1"' in APP and "feedVideo" in APP and "Has video" in APP, "the Feed has a Has video chip")
 check('class="tk-v"' in APP, "the ticker marks a video item with a small marker")
+_tk = APP[APP.index("function tickItem"):APP.index("function renderTicker")]
+check("flag(k.a3)" in _tk and 'class="tk-c"' in _tk and "SHORT[k.a3] || k.name" in _tk, "the ticker item prints the first country's flag and name from the Feed's helpers")
+check('class="fl" aria-hidden="true"' in APP[APP.index("const flag = "):APP.index("const flag2")], "the flag emoji is hidden from assistive technology")
+check("TK_SR_COMMA" in _tk and "tickCc(r)" in APP[APP.index("function renderTicker"):APP.index("function tickMeasure")], "the ticker reads 'Country, headline' and its change key includes the country")
+_ep = APP[APP.index("function eventPopup"):APP.index("const html = `<div class=\"pop${ic(p)}\"")]
+check("flag(pk.a3)" in _ep and "SHORT[pk.a3] || pk.name" in _ep, "the map popup names the country with its flag and the same short name as the ticker")
+check('SHORT = { USA: "United States", COD: "DR Congo" }' in APP, "Classic's short country names are the table the other themes copy")
 check('i.media' in APP and "media: i.media" in APP, "stream items carry media through the normalisation")
 for ext, needle in (("wire.js", "media: x.media"), ("signals.js", "media: i.media"), ("cyber.js", "media: i.media"), ("hazards.js", "media: p.media")):
     with open(os.path.join(PROJ, "web", "ext", ext), encoding="utf-8") as fh:

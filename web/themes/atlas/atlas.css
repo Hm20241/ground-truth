@@ -253,6 +253,8 @@ html.collapsed .ticker { left: 12px; }
 .tk-when { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tk-tag { color: var(--text-2); font-weight: 700; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
 .tk-title { font-weight: 600; max-width: 56ch; overflow: hidden; text-overflow: ellipsis; }
+.tk-cc { flex: none; display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text); max-width: 20ch; }
+.tk-cn { overflow: hidden; text-overflow: ellipsis; }
 .tk-quiet { padding: 0 14px; font-size: 14px; color: var(--text-2); white-space: nowrap; }
 /* reduce motion: nothing moves; the strip scrolls or swipes sideways */
 .ticker.still .tk-track { animation: none; }

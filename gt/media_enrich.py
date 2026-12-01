@@ -178,16 +178,37 @@ def poster_url(u):
     return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) and len(u) <= 500 else None
 
 
+RELAY_HOST = "video.twimg.com"
+RELAY_MAX_BYTES = 60_000_000
+RELAY_TIMEOUT = 15
+RELAY_CHUNK = 65536
+RELAY_MAX_CONCURRENT = 4
+
+
+def relay_ok(u):
+    """True only for an https URL whose host is exactly video.twimg.com (no userinfo, no odd port, no whitespace or
+    backslash tricks). The ONLY URLs /api/xv will ever fetch."""
+    if not isinstance(u, str) or len(u) > 2000 or re.search(r"[\\\s\x00-\x1f]", u):
+        return False
+    try:
+        sp = urllib.parse.urlsplit(u)
+        return (sp.scheme == "https" and sp.hostname == RELAY_HOST and sp.username is None and sp.password is None
+                and sp.port in (None, 443) and "@" not in sp.netloc)
+    except ValueError:
+        return False
+
+
 def needs_refetch(old):
     """True when a cached xpost answer is too old: it lacks `videos`, or a video entry lacks the `poster` key
     (a null poster counts as present, so an answer with no preview is not fetched again forever)."""
     if not isinstance(old, dict) or "videos" not in old:
         return True
     v = old["videos"]
-    return isinstance(v, list) and any(isinstance(e, dict) and "poster" not in e for e in v)
+    return isinstance(v, list) and any(isinstance(e, dict) and ("poster" not in e or ("relay" not in e and relay_ok(e.get("url"))))
+                                       for e in v)   # 1.13.2: twimg videos also carry `relay`
 
 
-def videos_from_fx(tweet):
+def videos_from_fx(tweet, post_id=None):
     """The `videos` list (contract shape) for an fxtwitter tweet: video and gif media with a playable mp4."""
     media = (tweet or {}).get("media") or {}
     items = media.get("all") or media.get("videos") or []
@@ -204,10 +225,16 @@ def videos_from_fx(tweet):
         if it.get("type") == "gif":
             e["title"] = "GIF"
         out.append(e)
-    return out[:MAX_MEDIA]
+    out = out[:MAX_MEDIA]
+    pid = str(post_id or (tweet or {}).get("id") or "")
+    if re.fullmatch(r"\d{5,25}", pid):
+        for i, e in enumerate(out):
+            if relay_ok(e["url"]):
+                e["relay"] = "api/xv?id=%s&i=%d" % (pid, i)   # same-origin relay: video.twimg.com refuses a Referer
+    return out
 
 
-def fx_record(t):
+def fx_record(t, post_id=None):
     """What server.xpost() returns and caches for an fxtwitter `tweet`. `media` (thumbnails) is unchanged and
     backwards compatible; `videos` is new (contract shape, possibly empty)."""
     t = t or {}
@@ -216,7 +243,7 @@ def fx_record(t):
     return {"text": t.get("text"), "created_at": t.get("created_at"), "author": (t.get("author") or {}).get("name"),
             "handle": (t.get("author") or {}).get("screen_name"), "likes": t.get("likes"), "views": t.get("views"),
             "lang": t.get("lang"), "media": media, "community_note": bool(t.get("community_note")),
-            "videos": videos_from_fx(t)}
+            "videos": videos_from_fx(t, post_id)}
 
 
 # ---------------- Telegram embed page -> playable files ----------------
@@ -449,7 +476,7 @@ def candidates(feats):
             if pid not in seen:
                 seen.add(pid)
                 v = cached_videos(pid)
-                if v is None or any(isinstance(e, dict) and "poster" not in e for e in v):   # no answer, or one from before posters
+                if v is None or any(isinstance(e, dict) and ("poster" not in e or ("relay" not in e and relay_ok(e.get("url")))) for e in v):   # no answer, or one from before posters
                     out.append(pid)
     return out
 
@@ -474,7 +501,7 @@ def enrich_cycle(feats, fetch=None, now=None, budget=X_PER_CYCLE):
             tweet = (fetch(pid, X_TIMEOUT) or {}).get("tweet")
             if not isinstance(tweet, dict) or not tweet:
                 raise ValueError("no tweet")
-            rec = fx_record(tweet)
+            rec = fx_record(tweet, pid)
             _write_json(_xpath(pid), rec)
             st["videos"] += 1 if rec["videos"] else 0
         except urllib.error.HTTPError as e:
@@ -492,6 +519,22 @@ def enrich_cycle(feats, fetch=None, now=None, budget=X_PER_CYCLE):
     except OSError:
         pass
     return st
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def xv_open(url, rng=None, timeout=RELAY_TIMEOUT):
+    """Open one video.twimg.com URL for the relay: no Referer, Origin or cookies, no redirects, identity encoding, the
+    client's Range only. Returns the urllib response (HTTPError for any non-2xx). Refuses any other URL."""
+    if not relay_ok(url):
+        raise ValueError("host not allowed")
+    h = {"User-Agent": UA, "Accept": "video/*,*/*;q=0.5", "Accept-Encoding": "identity"}
+    if rng and re.fullmatch(r"bytes=\d*-\d*", rng.strip()):
+        h["Range"] = rng.strip()
+    return urllib.request.build_opener(_NoRedirect).open(urllib.request.Request(url, headers=h), timeout=timeout)
 
 
 _LOCK = threading.Lock()

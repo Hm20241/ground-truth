@@ -154,7 +154,7 @@
   // ---------- Official ----------
   function official() {
     const s = S.summary || {}, F = S.feeds, o = F.official, a = F.advisories, emb = ((S.alerts || {}).embassy || {}).items;
-    const st = o ? rows((o.items || []).slice(0, 12).map((i) => `<li class="${window.GTMedia ? window.GTMedia.itemClass(i).trim() : ""}"><span class="r-m">${esc(i.source || "")} · ${/T\d{2}:\d{2}/.test(i.date || "") ? tm(i.date) : D(i.date)}</span><span class="r-t${window.GTMedia ? window.GTMedia.textClass(i) : ""}">${link(i.url, esc(i.title))}</span>${vid(i)}</li>`)) : wait("official");
+    const st = o ? rows((o.items || []).slice(0, 12).map((i) => `<li class="${window.GTMedia ? window.GTMedia.itemClass(i).trim() : ""}"><span class="r-m">${G.ctryHtml({ cc: [i.cc, i.country] }) ? G.ctryHtml({ cc: [i.cc, i.country] }) + " · " : ""}${esc(i.source || "")} · ${/T\d{2}:\d{2}/.test(i.date || "") ? tm(i.date) : D(i.date)}</span><span class="r-t${window.GTMedia ? window.GTMedia.textClass(i) : ""}">${link(i.url, esc(i.title))}</span>${vid(i)}</li>`)) : wait("official");
     const em = emb ? (emb.length ? rows(emb.slice(0, 8).map((i) => `<li><span class="r-m">${i.t ? esc(G.when(i.t * 1000)) + " " + G.zlabel() : ""}</span><span class="r-t">${link(i.url, esc(i.title))}</span>${esc(cut(i.event, 200))}</li>`)) : `<p class="none">No embassy alerts in the feed.</p>`) : wait("alerts");
     let adv = wait("advisories");
     if (a) {

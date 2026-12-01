@@ -47,27 +47,40 @@
     if ((m = P_TT.exec(u))) return { p: "tiktok", id: m[1] };
     return null;
   }
+  // 1.13.2: video.twimg.com answers 403 to any request carrying our page as Referer, and a <video> cannot drop the Referer, so X files
+  // play through our own same-origin relay (api/xv?id=<post>&i=<index>). A twimg url is never a <video> src; it stays the "open at the source" link.
+  function okRelay(r) { return typeof r === "string" && /^api\/xv\?[A-Za-z0-9=&_%.-]{1,200}$/.test(r) ? r : ""; }
+  function isTwimg(u) { return host(u).toLowerCase() === "video.twimg.com"; }
+  function relayFor(id, i) { return /^\d{5,25}$/.test(String(id || "")) && i >= 0 && i < 20 ? "api/xv?id=" + id + "&i=" + i : ""; }
+  // the src a <video> may use for a clean file entry: its relay, else its url unless that is on video.twimg.com ("" = cannot be played directly)
+  function videoSrc(e) { if (!e) return ""; var r = okRelay(e.relay); if (r) return r; var u = safeUrl(e.url); return !u || isTwimg(u) ? "" : u; }
   function str(x) { return typeof x === "string" ? x : ""; }
   function isFile(url, mime) { return FILE_RE.test(url) || HLS_RE.test(url) || /^video\//i.test(mime) || /mpegurl/i.test(mime); }
   // one raw entry -> a clean one, or null
   function clean(m) {
     if (!m || typeof m !== "object") return null;
     if (m.type && m.type !== "video") return null;
-    var url = safeUrl(m.url), kind = m.kind, id = str(m.id).trim(), mime = str(m.mime), title = str(m.title), source = str(m.source), poster = safeUrl(str(m.poster));
+    var relay = okRelay(m.relay), url = safeUrl(m.url), kind = m.kind, id = str(m.id).trim(), mime = str(m.mime), title = str(m.title), source = str(m.source), poster = safeUrl(str(m.poster));
     if (kind !== "file" && kind !== "youtube" && kind !== "link") kind = id || ytId(url) ? "youtube" : isFile(url, mime) ? "file" : "link";
     if (kind === "youtube") { id = YT_ID.test(id) ? id : ytId(url); if (!id) return url ? { type: "video", kind: "link", url: url, title: title, source: source || host(url) } : null; return { type: "video", kind: "youtube", id: id, url: url || "https://www.youtube.com/watch?v=" + id, title: title, source: source || "YouTube" }; }
     if (!url) return null;
-    if (kind === "file") { var f = { type: "video", kind: "file", url: url, mime: mime, title: title, source: source || host(url) }; if (poster) f.poster = poster; return f; }
+    if (kind === "file") { var f = { type: "video", kind: "file", url: url, mime: mime, title: title, source: source || host(url) }; if (poster) f.poster = poster; if (relay) f.relay = relay; return f; }
     return { type: "video", kind: "link", url: url, title: title, source: source || host(url) };
   }
   M.list = function (item) {
     var raw = item && item.media; if (!Array.isArray(raw)) return [];
     var out = [], seen = {};
-    raw.forEach(function (r) { var c = clean(r); if (!c) return; var k = c.kind + "|" + (c.id || c.url); if (seen[k]) return; seen[k] = 1; out.push(c); });
+    var postUrl = ""; [item.url, item.link, item.href, item.permalink].forEach(function (u) { if (!postUrl && typeof u === "string" && P_X.test(u.trim())) postUrl = u.trim(); });
+    raw.forEach(function (r) {
+      var c = clean(r); if (!c) return;
+      if (c.kind === "file" && !videoSrc(c)) {   // pre-resolved X file with no relay: resolve through the post, or leave a plain link
+        var pu = r && typeof r.post === "string" && P_X.test(r.post.trim()) ? r.post.trim() : postUrl;
+        c = { type: "video", kind: "link", url: pu || c.url, title: c.title, source: pu ? host(pu) : c.source };
+      } var k = c.kind + "|" + (c.id || c.url); if (seen[k]) return; seen[k] = 1; out.push(c); });
     return out.slice(0, 4);
   };
   M.has = function (item) { return M.list(item).length > 0; };
-  M.logic = { clean: clean, ytId: ytId, ytThumb: ytThumb, platform: platform, host: host, safeUrl: safeUrl, esc: esc };
+  M.logic = { videoSrc: videoSrc, relayFor: relayFor, okRelay: okRelay, clean: clean, ytId: ytId, ytThumb: ytThumb, platform: platform, host: host, safeUrl: safeUrl, esc: esc };
   // 1.13.1: quiet fallbacks. collapseLinks(list of urls or {url}) -> [{host, label, url}], one per site, first url wins (x.com and twitter.com are one "X").
   var HOSTLABEL = { "x.com": "X", "twitter.com": "X", "t.me": "Telegram", "telegram.me": "Telegram", "reddit.com": "Reddit", "tiktok.com": "TikTok" };
   function hostLabel(h) { h = String(h || "").toLowerCase().replace(/^(?:www|mobile|m|old|new|np)\./, ""); return HOSTLABEL[h] || h; }
@@ -87,10 +100,13 @@
   function tgPostUrl(ch, id) { return "api/tgpost?c=" + encodeURIComponent(ch) + "&id=" + encodeURIComponent(id); }
   var MISS_MS = 600000, SHORT_MS = 30000;
   // answer {videos, found, retry} -> { v: first file video or null, cache: "keep" (found) | "miss" (no video: 10 minutes) | "none" (retry: not cached) }
-  function interpret(d) {
+  function interpret(d, postId) {
     if (d && d.retry) return { v: null, cache: "none" };
     var vs = d && Array.isArray(d.videos) ? d.videos : [], v = null;
-    for (var i = 0; i < vs.length && !v; i++) { var c = clean(vs[i]); if (c && c.kind === "file") v = c; }
+    for (var i = 0; i < vs.length && !v; i++) {
+      var raw = vs[i]; if (raw && typeof raw === "object" && !okRelay(raw.relay) && isTwimg(safeUrl(raw.url)) && relayFor(postId, i)) raw = Object.assign({}, raw, { relay: relayFor(postId, i) });
+      var c = clean(raw); if (c && c.kind === "file" && videoSrc(c)) v = c;
+    }
     return { v: v, cache: v ? "keep" : "miss" };
   }
   // a stored answer {v, t} is usable when it found a video, or is a miss younger than 10 minutes (an old entry with no time is stale)
@@ -107,7 +123,7 @@
     var cand = !!pl && (pl.p === "x" || pl.p === "tg");   // may resolve to a video, or to nothing: no box until it does
     var a = ' data-gtm-kind="' + m.kind + '"';
     if (m.kind === "youtube") a += ' data-gtm-id="' + esc(m.id) + '"';
-    else if (m.kind === "file") a += ' data-gtm-url="' + esc(m.url) + '" data-gtm-mime="' + esc(m.mime || "") + '"' + (m.poster ? ' data-gtm-poster="' + esc(m.poster) + '"' : "");
+    else if (m.kind === "file") a += ' data-gtm-url="' + esc(m.url) + '" data-gtm-mime="' + esc(m.mime || "") + '"' + (m.poster ? ' data-gtm-poster="' + esc(m.poster) + '"' : "") + (m.relay ? ' data-gtm-relay="' + esc(m.relay) + '"' : "");
     else a += ' data-gtm-plat="' + pl.p + '" data-gtm-id="' + esc(pl.id) + '"' + (pl.ch ? ' data-gtm-ch="' + esc(pl.ch) + '"' : "");
     a += ' data-gtm-open="' + esc(m.url) + '"' + (m.title ? ' data-gtm-title="' + esc(m.title) + '"' : "");
     return '<div class="gtm-ph' + (cand ? " gtm-cand" : "") + (compact ? " gtm-compact" : "") + '"' + a + '><span class="gtm-ph-label">Video</span>' + watchLink(m) + "</div>";
@@ -179,7 +195,8 @@
   var SB_YT = "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox";
 
   function mountFile(ph, m) {
-    var st = ph.__gtm, open = m.open || m.url, v = document.createElement("video"), url = m.url, mime = m.mime || "";
+    var st = ph.__gtm, open = m.open || m.url, v = document.createElement("video"), url = videoSrc({ url: m.url, relay: m.relay }), mime = m.mime || "";
+    if (!url) { die(ph); return; }   // a video.twimg.com url without a relay is never given to <video>
     if (/^http:\/\//i.test(url) && location.protocol === "https:") { die(ph); return; }   // an https page may not load an http video
     if ((HLS_RE.test(url) || /mpegurl/i.test(mime)) && !(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"))) { die(ph); return; }
     if (!ph.__gtmOrig) ph.__gtmOrig = ph.innerHTML;
@@ -243,8 +260,8 @@
   // X and Telegram posts: ask our own server, at most MAX_LOOKUPS at a time in all, cached in memory and in sessionStorage.
   // Found answers are kept; "no video" for 10 minutes; a failed lookup or retry:true only briefly in memory, never in storage.
   var lkMem = {}, lkWait = [], lkActive = 0;
-  function lkGet(key) { try { var s = sessionStorage.getItem("gtm-" + key); if (s) { var o = JSON.parse(s); if (fresh(o, Date.now())) return o; } } catch (e) { /* no storage */ } return null; }
-  function lkPut(key, v) { try { sessionStorage.setItem("gtm-" + key, JSON.stringify({ v: v, t: Date.now() })); } catch (e) { /* no storage */ } }
+  function lkGet(key) { try { var s = sessionStorage.getItem("gtm2-" + key); if (s) { var o = JSON.parse(s); if (fresh(o, Date.now())) return o; } } catch (e) { /* no storage */ } return null; }
+  function lkPut(key, v) { try { sessionStorage.setItem("gtm2-" + key, JSON.stringify({ v: v, t: Date.now() })); } catch (e) { /* no storage */ } }
   function lkPump() {
     while (lkActive < MAX_LOOKUPS && lkWait.length) {
       (function (w) {
@@ -258,27 +275,27 @@
         var req;
         try { req = fetch(w.url, { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
         catch (e) { done(null, "none"); return; }
-        req.then(function (d) { var r = interpret(d); done(r.v, r.cache); }, function () { done(null, "none"); });
+        req.then(function (d) { var r = interpret(d, w.pid); done(r.v, r.cache); }, function () { done(null, "none"); });
       })(lkWait.shift());
     }
   }
-  function lkLookup(key, url, cb) {
+  function lkLookup(key, url, cb, pid) {
     var e = lkMem[key];
     if (e && e.done && e.exp < Date.now()) { delete lkMem[key]; e = null; }
-    if (!e) { var s = lkGet(key); e = lkMem[key] = s ? { done: true, v: s.v, exp: s.v ? Infinity : s.t + MISS_MS, cbs: [] } : { done: false, v: null, exp: 0, cbs: [] }; if (!e.done) lkWait.push({ key: key, url: url }); }
+    if (!e) { var s = lkGet(key); e = lkMem[key] = s ? { done: true, v: s.v, exp: s.v ? Infinity : s.t + MISS_MS, cbs: [] } : { done: false, v: null, exp: 0, cbs: [] }; if (!e.done) lkWait.push({ key: key, url: url, pid: pid }); }
     if (e.done) { cb(e.v); return; }
     e.cbs.push(cb); lkPump();
   }
-  function mountLookup(ph, key, url) {
+  function mountLookup(ph, key, url, pid) {
     var st = ph.__gtm; st.state = "pending";
     lkLookup(key, url, function (v) {
       if (!ph.isConnected) return;
       if (!v) { die(ph); return; }   // no video on that post, or the lookup failed: stay quiet
       ph.classList.remove("gtm-cand", "gtm-pend");
       ensureRoom();
-      mountFile(ph, { url: v.url, mime: v.mime, poster: v.poster, title: ph.getAttribute("data-gtm-title") || v.title, open: ph.getAttribute("data-gtm-open") });
+      mountFile(ph, { url: v.url, relay: v.relay, mime: v.mime, poster: v.poster, title: ph.getAttribute("data-gtm-title") || v.title, open: ph.getAttribute("data-gtm-open") });
       settle(groupOf(ph));
-    });
+    }, pid);
   }
   function textHidden() { return document.body && document.body.classList ? document.body.classList.contains("gtm-hide-text") : M.hideText(); }
   // the reader turned the post text on: an unresolved Telegram post may use its own frame again
@@ -317,11 +334,11 @@
     if (st.state) return;
     var kind = ph.getAttribute("data-gtm-kind");
     ensureRoom();
-    if (kind === "file") mountFile(ph, { url: ph.getAttribute("data-gtm-url"), mime: ph.getAttribute("data-gtm-mime"), poster: ph.getAttribute("data-gtm-poster"), title: ph.getAttribute("data-gtm-title"), open: ph.getAttribute("data-gtm-open") });
+    if (kind === "file") mountFile(ph, { url: ph.getAttribute("data-gtm-url"), mime: ph.getAttribute("data-gtm-mime"), poster: ph.getAttribute("data-gtm-poster"), relay: ph.getAttribute("data-gtm-relay"), title: ph.getAttribute("data-gtm-title"), open: ph.getAttribute("data-gtm-open") });
     else if (kind === "youtube") mountYoutube(ph);
     else if (kind === "link") {
       var pl = ph.getAttribute("data-gtm-plat"), id = ph.getAttribute("data-gtm-id"), ch = ph.getAttribute("data-gtm-ch") || "";
-      if (pl === "x") mountLookup(ph, "x:" + id, xPostUrl(id));
+      if (pl === "x") mountLookup(ph, "x:" + id, xPostUrl(id), id);
       else if (pl === "tg") { if (textHidden()) mountLookup(ph, "tg:" + ch + "/" + id, tgPostUrl(ch, id)); else mountPost(ph, "tg"); }
       else if (pl === "reddit" || pl === "tiktok") mountPost(ph, pl);
       else die(ph);

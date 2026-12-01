@@ -539,13 +539,15 @@
   function eventPopup(f, lngLat) {
     if (!f) return;
     const p = f.properties, cat = CATS[p.category] || CATS.other;
-    const where = [p.country_name, p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : null].filter(Boolean).join(" · ");
+    // 1.14.1: the popup names the country with its flag (aria-hidden) and the same short name as the ticker and the Feed bar
+    const pk = ccList([p.country, p.country_name])[0];
+    const where = [pk ? `${flag(pk.a3)}${esc(SHORT[pk.a3] || pk.name)}` : esc(p.country_name || ""), p.sea && !["offshore", "open ocean"].includes(p.sea) ? esc(p.sea) : ""].filter(Boolean).join(" · ");
     let extra = "";
     if (p.thermal) extra += `<div class="post">🛰 <b>Satellite thermal corroboration:</b> ${esc(p.thermal.n)} VIIRS detection(s) within ${esc(p.thermal.nearest_km)} km, max FRP ${esc(p.thermal.max_frp)} MW, first ${esc(when(p.thermal.first))}.</div>`;
     if (p.ukmto) extra += `<div class="post">⚓ <b>UKMTO incidents within 60 km:</b> ${p.ukmto.map((u) => `#${esc(u.num)} ${esc(u.type)} (${esc(u.date)})`).join(", ")}</div>`;
     // 1.5.0: no "Load post text" on the public copy: GitHub Pages has no api/xpost, so the button could only fail
     const html = `<div class="pop${ic(p)}"><h5 class="${tc(p).trim()}">${esc(p.title)}</h5>
-      <div class="meta">${glyphOf(p) ? `<img class="glico" src="${glyphUrl(glyphOf(p), cat[1])}" alt="">` : `<span style="color:${cat[1]}">●</span>`} ${esc(cat[0])}${!p.source && p.icon_label && p.icon_label !== "Other" ? ` · map pin: ${esc(p.icon_label)}` : ""} · ${p.ts_ms ? (p.ts_source === "date" ? fmtDay(p.ts_ms) + " (day only)" : fmtD(p.ts_ms) + " " + fmtT(p.ts_ms) + (p.ts_source === "batch-estimate" ? " (est.)" : "") + " · " + ago(p.ts_ms)) : "undated"} · ${esc(where || (THEATRES[p.theatre] || [p.theatre])[0])}</div>
+      <div class="meta">${glyphOf(p) ? `<img class="glico" src="${glyphUrl(glyphOf(p), cat[1])}" alt="">` : `<span style="color:${cat[1]}">●</span>`} ${esc(cat[0])}${!p.source && p.icon_label && p.icon_label !== "Other" ? ` · map pin: ${esc(p.icon_label)}` : ""} · ${p.ts_ms ? (p.ts_source === "date" ? fmtDay(p.ts_ms) + " (day only)" : fmtD(p.ts_ms) + " " + fmtT(p.ts_ms) + (p.ts_source === "batch-estimate" ? " (est.)" : "") + " · " + ago(p.ts_ms)) : "undated"} · ${where || esc((THEATRES[p.theatre] || [p.theatre])[0])}</div>
       ${p.graphic >= 4 ? `<div class="stale">Warning: the linked footage is graphic (${esc(p.source_label || "source")} level ${p.graphic} of 5).</div>` : ""}
       <div>${({ x: "𝕏", reddit: "Reddit", telegram: "Telegram" })[p.platform] || "Web"}${p.handle ? ` · <b>${esc(p.handle)}</b>` : ""} · ${p.link_private || !p.url ? `<span class="muted">${p.url ? "private channel link (members only)" : "no source link"}</span>` : `<a href="${esc(p.url)}" target="_blank" rel="noopener">Open source ↗</a>`}</div>
       ${extra}
@@ -1179,7 +1181,7 @@
   const feedOff = new Set((() => { try { return JSON.parse(localStorage.getItem("gt-feed-off") || "[]"); } catch (err) { return []; } })());
   // country -> [theatre, lon, lat, name], from tools/build_theatres.py (the server's own placement rule)
   let TH = { a3: {}, a2: {}, names: {} };
-  fetch("geo/theatres.json?v=1.14.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
   function country(k) {
     if (!k) return null;
     const s = String(k).trim(), u0 = s.toUpperCase();  // ISO-3, ISO-2, or a name ("Côte d’Ivoire", "Mexico Travel Advisory")
@@ -1255,6 +1257,11 @@
     speed: TICK_SPEEDS.includes(+tkPref("gt-ticker-speed", 1)) ? +tkPref("gt-ticker-speed", 1) : 1,
     paused: tkPref("gt-ticker-paused", "0") === "1", all: [], groups: [], counts: {},
     off: new Set((() => { try { const a = JSON.parse(tkPref("gt-ticker-off", "[]")); return Array.isArray(a) ? a.map(String) : []; } catch (err) { return []; } })()) };
+  // 1.14.1, "add country name and flag to news ticker": every item opens with the flag (aria-hidden, from flag()) and the country
+  // name as real text; the hidden comma makes a screen reader or the read-aloud say "Ukraine, <headline>". No country: the place
+  // block falls back to the theatre, sea or "Global" as before, so nothing prints empty.
+  const TK_SR_COMMA = '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">, </span>';
+  const tickCc = (r) => (r.pin ? ccList([r.pin.properties.country, r.pin.properties.country_name]) : r.it.cn || []).map((x) => x.a3).join("+");
   function tickItem(r, n, copy) {
     let ks, alt, title, cat, ts, src;
     if (r.pin) {
@@ -1269,7 +1276,7 @@
       cat = (i.cat && i.cat !== "other" && CATS[i.cat]) || FG[i.group] || FG.map;
     }
     const k = ks[0];
-    const place = k ? `${flag(k.a3)}<b class="tk-c">${esc(SHORT[k.a3] || k.name)}</b>` : `${alt[0] ? `<span class="fl" aria-hidden="true">${alt[0]}</span>` : ""}<b class="tk-c">${esc(alt[1])}</b>`;
+    const place = k ? `${flag(k.a3)}<b class="tk-c">${esc(SHORT[k.a3] || k.name)}</b>${TK_SR_COMMA}` : `${alt[0] ? `<span class="fl" aria-hidden="true">${alt[0]}</span>` : ""}<b class="tk-c">${esc(alt[1])}</b>${TK_SR_COMMA}`;
     return `<button type="button" class="tk-i" data-tk="${n}" data-ts="${ts}"${copy ? ' tabindex="-1"' : ""} style="--c:${cat[1]}"`
       + ` title="${esc(title)}\n${esc(cat[0])} · ${esc(src)} · ${esc(altTime(ts))}\n${r.pin || (r.it && r.it.ll) ? "Click to show it on the map" : "Click to open the source"}">`
       + `${Date.now() - ts < TICK_NEW ? '<span class="tk-new">NEW</span>' : ""}${place}${hasVid(r.pin ? r.pin.properties : r.it) ? '<span class="tk-v" title="Has video">▶</span>' : ""}<span class="tk-h">${esc(title)}</span>`
@@ -1287,7 +1294,7 @@
     timed.filter((r) => !tk.off.has(r.group)).sort((a, b) => b.ts - a.ts).forEach((r) => { const c = tickCat(r); (by[c] || (by[c] = [])).push(r); });
     const segs = Object.keys(CATS).filter((c) => by[c]).map((c) => ({ c, total: by[c].length, rows: by[c].slice(0, c === "other" ? TICK_OTHER : TICK_PER) }));
     const list = segs.flatMap((g) => g.rows);
-    const key = segs.map((g) => g.c + ":" + g.total + ":" + g.rows.map((r) => (r.pin ? r.pin.properties.id : r.it.id || r.it.title) + "@" + r.ts).join(",")).join("|");
+    const key = segs.map((g) => g.c + ":" + g.total + ":" + g.rows.map((r) => (r.pin ? r.pin.properties.id : r.it.id || r.it.title) + "@" + r.ts + "#" + tickCc(r)).join(",")).join("|");
     if (key === tk.key) return;
     tk.key = key; tk.rows = list;
     if (!list.length) {

@@ -148,7 +148,7 @@
   const DAY = 24 * 3600e3;
   // A pin from one of the three other pin sources says so in its popup, with that source's credit (as Classic does).
   WF.eventPop = (p) => { const own = !p.source || p.source === "map";
-    return pop(p.title || "Untitled pin", `${esc((WF.CATS[p.category] || WF.CATS.other)[0])} · ${esc(p.country_name || WF.tname(p.theatre) || "")}<br>${!p.ts_ms ? "No date" : WF.dayOnly(p) ? esc(WF.dayText(p.ts_ms)) + " (day only)" : esc(WF.when(p.ts_ms))}`,
+    return pop(p.title || "Untitled pin", `${esc((WF.CATS[p.category] || WF.CATS.other)[0])} · ${WF.ccHtml({ cc: p.country, cname: p.country_name }) || esc(WF.tname(p.theatre) || "")}<br>${!p.ts_ms ? "No date" : WF.dayOnly(p) ? esc(WF.dayText(p.ts_ms)) + " (day only)" : esc(WF.when(p.ts_ms))}`,
       own ? "" : `<span class="m">From ${esc(WF.pinSrc(p))}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>`,
       p.url, p.platform === "x" ? "Open the post" : "Open the source", p, false); };
   WF.frontPop = (f) => { const k = WF.FRONT_KIND[f.kind], l = f.last;

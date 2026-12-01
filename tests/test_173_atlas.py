@@ -41,6 +41,13 @@ check("window.GTMedia.html(c)" in UI, "the detail card draws the full player thr
 check("▶ Video" in UI and "▶ video" in UI and 'class="r-vid"' in UI, "a video entry is marked with a text label, and the wall says only '▶ video'")
 check('chip("video", "1", "Has video", S.video)' in UI and 'act === "video"' in UI, "the filter has a Has video chip")
 check("tk-vid" in UI and "tk-vid" in CSS, "the ticker marks a video entry with a small marker")
+_tk = UI[UI.index("const tkCc"):UI.index("function renderTicker")]
+check("A.ccTag(e)" in _tk and 'class="tk-fl" aria-hidden="true"' in _tk and 'class="tk-cn"' in _tk, "the ticker prints the country flag (aria-hidden) and name as text")
+check("ccTag" in CORE and "ccName(a3)" in CORE[CORE.index("const ccTag"):CORE.index("function build")] and "geo/theatres.json" in CORE, "the country comes from the existing ccName and the a3 to a2 table, never a second name table")
+check("tkCc(e)" in UI[UI.index("function renderTicker"):UI.index("// keyboard focus pauses")] and '<span class="vh">, </span>' in _tk, "the ticker's change key includes the country and a hidden comma makes it read 'Country, headline'")
+check("tk-cc" in CSS, "the ticker's country block is styled")
+check('SHORT = { USA: "United States", COD: "DR Congo" }' in CORE and "SHORT[a3] ||" in CORE, "Atlas uses the same short country names as Classic and Dispatch")
+check("A.placeHtml(e)" in UI[UI.index("const metaOf"):UI.index("const row = ")] and "A.placeHtml(c)" in UI and 'aria-hidden="true"' in CORE[CORE.index("const placeHtml"):CORE.index("const ccTag")], "feed rows and the detail panel show the country flag (aria-hidden) and name through placeHtml")
 check(UI.count("GTMedia.html") == 2 and "GTMedia.html" not in UI[UI.index("function renderWall"):UI.index("let wt = null")], "the wall display has no player, only the label")
 check('body.querySelector(".gtm-live")' in UI, "a refresh does not tear down a video that is playing")
 check("media.js" in PAGE, "the page loads media.js")
@@ -71,7 +78,7 @@ for name, src in (("core.js", CORE), ("map.js", MAP), ("ui.js", UI), ("atlas.htm
     check(not re.search(r"fetch\(\s*[\"'`](https?:)?//", src), name + " asks only relative addresses")
 small = [m.group(0) for m in re.finditer(r"font-size:\s*([\d.]+)px", CSS) if float(m.group(1)) < 14]
 check(not small, "no text under 14 px in atlas.css: %s" % small[:3])
-check(re.findall(r"fetch\(([^)]{0,40})", CORE + MAP + UI) == ['"api/" + p, { cache: "no-cache" }', '"geo/alert-regions.json"'], "Atlas makes requests in two places only: api() and the region shapes")
+check([re.sub(r"\?v=[\d.]+", "?v=X", x) for x in re.findall(r"fetch\(([^)]{0,40})", CORE + MAP + UI)] == ['"api/" + p, { cache: "no-cache" }', '"geo/theatres.json?v=X"', '"geo/alert-regions.json"'], "Atlas makes requests in three places only: api(), the country table and the region shapes")
 
 # ---------- logic: node runs core.js against a stub browser ----------
 NODE = shutil.which("node") or "/opt/homebrew/bin/node"

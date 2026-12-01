@@ -53,7 +53,7 @@
   // ---------- small builders ----------
   const toneCol = (t) => (t === "red" ? "var(--red)" : t === "amber" ? "var(--amber)" : t === "blue" ? "var(--blue)" : "");
   const disc = (e) => (e.c ? `<span class="disc" style="--c:${e.c}">${ico(e.glyph)}</span>` : `<span class="disc plain"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${ico(e.glyph || "dot")}</span>`);
-  const metaOf = (e, wall) => (e.group === "pins" ? [e.label, e.place, A.whenShort(e)] : [e.src || e.kind, e.place, A.whenShort(e)]).filter(Boolean).map(esc).join(" · ") + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
+  const metaOf = (e, wall) => (e.group === "pins" ? [esc(e.label), A.placeHtml(e), esc(A.whenShort(e))] : [esc(e.src || e.kind), A.placeHtml(e), esc(A.whenShort(e))]).filter(Boolean).join(" · ") + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
   // 1.11.0: the player sits beside the row button, never inside it (a button cannot hold a button)
   const vid = (e, compact) => (A.hasVideo(e) ? `<div class="r-media">${window.GTMedia.html(e, compact ? { compact: true } : null)}</div>` : "");
   const gi = (e) => (window.GTMedia ? window.GTMedia.itemClass(e) : ""), gt = (e) => (window.GTMedia ? window.GTMedia.textClass(e) : "");
@@ -315,7 +315,7 @@
     const ll = c.ll || (S.cc.get(c.cc) || {}).ll, url = A.safeUrl(c.url);
     return `<div class="d-wrap${gi(c)}" style="display:contents"><div class="d-top">${disc(c)}<div style="min-width:0;flex:1"><div class="d-kind">${esc(c.label || c.kind)}</div><h2 class="d-title${gt(c)}" id="dtitle" tabindex="-1">${esc(c.title)}</h2></div>
       ${back ? "" : `<button type="button" class="d-close" data-act="close" aria-label="Close this card">${ico("close")}</button>`}</div>
-      <p class="d-meta">${[c.place ? `<b>${esc(c.place)}</b>` : "", c.src ? esc(c.src) : ""].filter(Boolean).join(" · ")}${c.ts ? `${c.place || c.src ? "<br>" : ""}${esc(A.when(c))}` : ""}</p>
+      <p class="d-meta">${[c.place ? `<b>${A.placeHtml(c)}</b>` : "", c.src ? esc(c.src) : ""].filter(Boolean).join(" · ")}${c.ts ? `${c.place || c.src ? "<br>" : ""}${esc(A.when(c))}` : ""}</p>
       ${c.summary ? `<p class="d-sum${gt(c)}">${esc(String(c.summary).slice(0, 700))}${String(c.summary).length > 700 ? "…" : ""}</p>` : ""}
       ${(c.facts || []).length ? `<dl class="d-facts">${c.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${!c.ll && ll ? `<p class="d-note">Placed by country from its text, not at an exact spot: the dashed ring marks ${esc(A.ccName(c.cc))}.</p>` : !ll ? `<p class="d-note">${c.cc && !A.has("news_geo") ? "The place is not known on this copy, so the map does not move." : "This entry names no place, so the map does not move."}</p>` : ""}
@@ -451,9 +451,13 @@
   const tk = $("ticker"), tkTrack = $("tktrack"), TK_N = 30;
   let tkKey = "", tkPaused = LS.get("ticker", "run") === "paused", tkHalf = 0, tkDur = 0;
   const tickerList = () => S.entries.filter((e) => !e.dateOnly && (S.topic === "all" ? e.group === "pins" || e.group === "wire" || e.group === "telegram" : e.topics.includes(S.topic))).slice(0, TK_N);
+  // 1.14.1: the item's first country opens the headline: the flag hidden from assistive technology, the name as text, then a hidden
+  // comma so it is read "Ukraine, <headline>". No country, no prefix.
+  const tkCc = (e) => A.ccTag(e);
+  const tkCcHtml = (e) => { const t = tkCc(e); return t ? `<span class="tk-cc">${t[0] ? `<span class="tk-fl" aria-hidden="true">${esc(t[0])}</span> ` : ""}<span class="tk-cn">${esc(t[1])}</span><span class="vh">, </span></span>` : ""; };
   const tkTag = (e) => (e.group === "pins" ? "Map pin" : e.src || e.kind);
   function renderTicker() {
-    const list = tickerList(), still = A.REDUCED, key = UI.mode + "|" + still + "|" + list.map((e) => e.id + (A.hasVideo(e) ? "v" : "")).join();
+    const list = tickerList(), still = A.REDUCED, key = UI.mode + "|" + still + "|" + list.map((e) => e.id + (A.hasVideo(e) ? "v" : "") + (tkCc(e) ? "@" + tkCc(e).join(" ") : "")).join();
     tk.classList.toggle("paused", tkPaused); tk.classList.toggle("still", still); tk.inert = UI.mode === "wall";
     const pb = $("tkpause"); pb.hidden = still || !list.length; pb.innerHTML = ico(tkPaused ? "play" : "pause"); pb.setAttribute("aria-pressed", String(tkPaused)); pb.setAttribute("aria-label", tkPaused ? "Start the ticker" : "Pause the ticker");
     if (key === tkKey) { tkTrack.querySelectorAll(".tk-item").forEach((b) => { const e = S.byId.get(b.dataset.id), w = b.querySelector(".tk-when"); if (e && w) w.textContent = A.ago(e.ts); }); return; }
@@ -461,7 +465,7 @@
     if (!list.length) { tkTrack.innerHTML = `<span class="tk-quiet">${S.loaded.has("events") || S.failed.has("events") ? "No timed entries right now." : "Loading…"}</span>`; tkTrack.style.animation = "none"; tkHalf = 0; return; }
     // where the strip was, in pixels, so new data does not send it back to the start
     const an = tkTrack.getAnimations ? tkTrack.getAnimations()[0] : null, was = an && tkHalf && tkDur ? (((an.currentTime || 0) % tkDur) / tkDur) * tkHalf : 0;
-    const group = (copy) => `<div class="tk-group"${copy ? ' aria-hidden="true"' : ""}>${list.map((e) => `<button type="button" class="tk-item" data-act="sel" data-id="${esc(e.id)}"${copy ? ' tabindex="-1"' : ""}><span class="tk-when">${esc(A.ago(e.ts))}</span><span class="tk-tag"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${esc(tkTag(e))}</span>${A.hasVideo(e) ? '<span class="tk-vid">▶<span class="vh"> video</span></span>' : ""}<span class="tk-title">${esc(e.title)}</span></button>`).join("")}</div>`;
+    const group = (copy) => `<div class="tk-group"${copy ? ' aria-hidden="true"' : ""}>${list.map((e) => `<button type="button" class="tk-item" data-act="sel" data-id="${esc(e.id)}"${copy ? ' tabindex="-1"' : ""}><span class="tk-when">${esc(A.ago(e.ts))}</span><span class="tk-tag"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${esc(tkTag(e))}</span>${A.hasVideo(e) ? '<span class="tk-vid">▶<span class="vh"> video</span></span>' : ""}${tkCcHtml(e)}<span class="tk-title">${esc(e.title)}</span></button>`).join("")}</div>`;
     tkTrack.style.animation = ""; tkTrack.innerHTML = group(false) + (still ? "" : group(true));
     if (still) { tkHalf = 0; return; }
     tkHalf = tkTrack.firstElementChild.offsetWidth; tkDur = (tkHalf / (UI.mode === "wall" ? 90 : 60)) * 1000;

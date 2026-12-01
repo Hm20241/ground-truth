@@ -103,7 +103,7 @@
       const u = WF.url(i.url), sv = ["", "Elevated", "Active"][i.sev];
       rows.push(`<li class="le s${i.sev}${WF.ic(i)}"><span class="bar" title="${sv || "Routine"}"></span><time title="${esc(i.tip || WF.when(i.t))}">${i.noTime ? "no time" : esc(WF.fmtT(i.t))}</time>
         <div class="tx">${u ? `<a${WF.tc(i) ? ` class="${WF.tc(i).trim()}"` : ""} href="${esc(u)}" target="_blank" rel="noopener" data-k="l-${esc(i.id)}">${esc(i.title)}</a>` : `<b${WF.tc(i) ? ` class="${WF.tc(i).trim()}"` : ""}>${esc(i.title)}</b>`}
-          <span class="meta">${WF.hasVid(i) ? `<span class="vidl">▶ Video</span> · ` : ""}${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}${u && WF.ic(i) ? ` · <a class="srcl" href="${esc(u)}" target="_blank" rel="noopener">Open post ↗</a>` : ""}</span>${i.sum ? `<span class="sum${WF.tc(i)}">${esc(i.sum)}</span>` : ""}${WF.vid(i, true)}</div>
+          <span class="meta">${WF.hasVid(i) ? `<span class="vidl">▶ Video</span> · ` : ""}${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${WF.ccHtml(i) ? " · " + WF.ccHtml(i) : ""}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}${u && WF.ic(i) ? ` · <a class="srcl" href="${esc(u)}" target="_blank" rel="noopener">Open post ↗</a>` : ""}</span>${i.sum ? `<span class="sum${WF.tc(i)}">${esc(i.sum)}</span>` : ""}${WF.vid(i, true)}</div>
         ${i.ll ? `<button type="button" class="ibtn go" data-go="${esc(i.id)}" data-k="g-${esc(i.id)}" title="Show on the map">◎<span class="sr">Show on the map</span></button>` : "<span></span>"}</li>`);
     });
     if (LOG.length > shown.length) rows.push(`<li><button type="button" class="more" data-act="more" data-k="more">Show ${nf(Math.min(120, LOG.length - shown.length))} more</button></li>`);
@@ -120,8 +120,11 @@
   const TK_N = 30, TK_KEY = "gt-floor-ticker-paused";
   const RM = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const tk = { x: 0, w: 0, at: 0, hover: false, focus: false, map: new Map(), user: (() => { try { return localStorage.getItem(TK_KEY) === "1"; } catch (e) { return false; } })() };
+  // 1.14.1: the entry's first country opens the headline: flag hidden from assistive technology, name as text, a hidden comma so it
+  // reads "Ukraine, <headline>". No country, no prefix.
+  const tkCc = (i) => { const t = WF.ccTag(i); return t ? `<span class="tk-cc">${t[0] ? `<span class="tk-fl" aria-hidden="true">${esc(t[0])}</span> ` : ""}<span class="tk-cn">${esc(t[1])}</span><span class="sr">, </span></span>` : ""; };
   const tkItem = (i, copy) => { const u = WF.url(i.url), tag = i.tag && i.tag !== "Other" ? i.tag : WF.KIND_NAME[i.kind] || "", key = copy ? ' tabindex="-1"' : ` data-k="tk-${esc(i.id)}"`;
-    const body = `<i class="tk-bar" aria-hidden="true"></i><time title="${esc(WF.when(i.t))}">${esc(WF.agoShort(i.t))}</time>${WF.hasVid(i) ? `<span class="tk-v" title="Has video">▶<span class="sr"> Video</span></span>` : ""}${tag ? `<span class="tk-g">${esc(tag)}</span>` : ""}<span class="tk-t${WF.tc(i)}">${esc(i.title)}</span>`;
+    const body = `<i class="tk-bar" aria-hidden="true"></i><time title="${esc(WF.when(i.t))}">${esc(WF.agoShort(i.t))}</time>${WF.hasVid(i) ? `<span class="tk-v" title="Has video">▶<span class="sr"> Video</span></span>` : ""}${tag ? `<span class="tk-g">${esc(tag)}</span>` : ""}${tkCc(i)}<span class="tk-t${WF.tc(i)}">${esc(i.title)}</span>`;
     return i.ll || !u ? `<button type="button" class="tk-i s${i.sev}${WF.ic(i)}" data-tk="${esc(i.id)}"${key}${i.ll ? ' title="Show on the map"' : ""}>${body}</button>`
       : `<a class="tk-i s${i.sev}${WF.ic(i)}" href="${esc(u)}" target="_blank" rel="noopener"${key}>${body}</a>`; };
   function tkMeasure() {
@@ -153,6 +156,7 @@
   }
   const tkPauseLabel = () => { const b = $("tkPause"); b.setAttribute("aria-pressed", String(tk.user)); b.textContent = tk.user ? "Play" : "Pause"; };
   function tickerBoot() {
+    fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then(WF.ccSet).catch(() => {});  // flags and names for the ticker
     const view = $("tkView");
     $("tkPause").addEventListener("click", () => { tk.user = !tk.user; try { localStorage.setItem(TK_KEY, tk.user ? "1" : "0"); } catch (e) { /* private window */ } tkPauseLabel(); });
     view.addEventListener("mouseenter", () => { tk.hover = true; }); view.addEventListener("mouseleave", () => { tk.hover = false; });

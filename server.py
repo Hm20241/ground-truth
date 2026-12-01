@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -609,7 +610,7 @@ def xpost(post_id):
         if old is not None:
             return old
         raise
-    out = media_enrich.fx_record(t)   # same keys as before, plus `videos` (web/media.js contract)
+    out = media_enrich.fx_record(t, post_id)   # same keys as before, plus `videos` (web/media.js contract)
     json.dump(out, open(p, "w"))
     return out
 
@@ -619,6 +620,29 @@ def tgpost(channel, post_id):
     {"videos": [...], "found": bool, "fetched_at": ts}; ValueError for a bad channel / id."""
     from gt import media_enrich
     return media_enrich.tg_lookup(channel, post_id)
+
+
+# ---------------- X video relay (1.13.2) ----------------
+
+XV_SLOTS = {"n": 0}
+XV_LOCK = threading.Lock()
+
+
+def xv_target(post_id, idx):
+    """The video.twimg.com URL of videos[idx] of an X post (from the xpost cache, fetched through xpost() when absent).
+    ValueError for a bad id / index; LookupError (404) when there is no such video or its host is not allowed."""
+    from gt import media_enrich
+    if not re.fullmatch(r"\d{5,25}", post_id or "") or not re.fullmatch(r"[0-3]", idx or ""):
+        raise ValueError("bad id")
+    try:
+        vids = xpost(post_id).get("videos") or []
+    except Exception:
+        raise LookupError("no answer")
+    i = int(idx)
+    u = vids[i].get("url") if i < len(vids) and isinstance(vids[i], dict) else None
+    if not media_enrich.relay_ok(u):
+        raise LookupError("no such video")
+    return u
 
 
 # ---------------- HTTP ----------------
@@ -661,6 +685,94 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _xv_err(self, code, msg, head=False, extra=()):
+        body = json.dumps({"error": msg}).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def _xv(self, query, head=False):
+        """GET/HEAD /api/xv?id=<x post id>&i=<0-3>: same-origin relay of ONE video.twimg.com file named by the cached
+        xpost answer (never a URL from the request), without Referer / Origin / cookies, Range passed through."""
+        from gt import media_enrich as me
+        q = urllib.parse.parse_qs(query)
+        try:
+            url = xv_target((q.get("id") or [""])[0], (q.get("i") or [""])[0])
+        except ValueError:
+            return self._xv_err(400, "bad id", head)
+        except LookupError:
+            return self._xv_err(404, "no such video", head)
+        with XV_LOCK:
+            if XV_SLOTS["n"] >= me.RELAY_MAX_CONCURRENT:
+                busy = True
+            else:
+                busy = False
+                XV_SLOTS["n"] += 1
+        if busy:
+            return self._xv_err(503, "busy", head, (("Retry-After", "3"),))
+        try:
+            try:
+                up = me.xv_open(url, self.headers.get("Range"), me.RELAY_TIMEOUT)
+            except urllib.error.HTTPError as e:
+                if e.code == 416:
+                    return self._xv_err(416, "range not satisfiable", head)
+                return self._xv_err(502, "upstream %d" % e.code, head)
+            except Exception:
+                return self._xv_err(502, "upstream failed", head)
+            with up:
+                code = up.status if hasattr(up, "status") else up.getcode()
+                ctype = (up.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                clen = up.headers.get("Content-Length")
+                crange = up.headers.get("Content-Range")
+                if code not in (200, 206) or not ctype.startswith("video/"):
+                    return self._xv_err(502, "upstream not a video", head)
+                total = None
+                m = re.fullmatch(r"bytes \d+-\d+/(\d+)", crange or "")
+                if m:
+                    total = int(m.group(1))
+                size = int(clen) if clen and clen.isdigit() else None
+                if (size or 0) > me.RELAY_MAX_BYTES or (total or 0) > me.RELAY_MAX_BYTES:
+                    return self._xv_err(413, "too large", head)
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                if size is not None:
+                    self.send_header("Content-Length", str(size))
+                if crange:
+                    self.send_header("Content-Range", crange)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                if head:
+                    return
+                sent = 0
+                try:
+                    while True:
+                        chunk = up.read(me.RELAY_CHUNK)
+                        if not chunk:
+                            break
+                        sent += len(chunk)
+                        if sent > me.RELAY_MAX_BYTES:
+                            self.close_connection = True   # no Content-Length to trust: cut it
+                            break
+                        self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+                    self.close_connection = True
+        finally:
+            with XV_LOCK:
+                XV_SLOTS["n"] -= 1
+
+    def do_HEAD(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/api/xv":
+            return self._xv(u.query, head=True)
+        return super().do_HEAD()
 
     def _stream(self):
         """Server-Sent Events: "hello" (version) on connect, then one "feed" event per finished feed run."""
@@ -752,6 +864,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/xpost":
                 q = urllib.parse.parse_qs(u.query)
                 return self._json(xpost((q.get("id") or [""])[0]), cache="max-age=86400")
+            if path == "/api/xv":
+                return self._xv(u.query)
             if path == "/api/tgpost":
                 q = urllib.parse.parse_qs(u.query)
                 try:

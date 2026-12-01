@@ -98,6 +98,7 @@ land, port, photo = rj("fx_video_landscape.json")["tweet"], rj("fx_video_portrai
 vl = me.videos_from_fx(land)
 check(vl == [{"type": "video", "kind": "file", "mime": "video/mp4", "source": "X",
               "url": "https://video.twimg.com/amplify_video/2127670951013670913/vid/avc1/1280x720/yq2fhPuS2SbPwB47.mp4?tag=29",
+              "relay": "api/xv?id=2127671087144317393&i=0",
               "poster": "https://pbs.twimg.com/amplify_video_thumb/2127670951013670913/img/b_bjhMKD1-IPnDeG.jpg"}], "real landscape video -> one kind-file entry, the 720p mp4 (2.2 Mbit/s x 42 s = 11 MB), poster = thumbnail_url")
 check(me.videos_from_fx(port)[0]["poster"] == port["media"]["all"][0]["thumbnail_url"] and me.videos_from_fx(port)[0]["poster"].startswith("https://pbs.twimg.com/"), "real portrait video carries its thumbnail_url as poster")
 check(me.videos_from_fx(port)[0]["url"].endswith("720x1280/sOaRe984MPHeumKm.mp4?tag=14"), "real portrait video -> its 720x1280 mp4")

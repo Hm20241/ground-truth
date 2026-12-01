@@ -79,6 +79,8 @@ body .gtt-menu .gtt-item small, body .gtt-menu .gtt-foot { font-size: .875rem; }
 .tk-i time { font: 400 .875rem/1 var(--mono); color: var(--muted); }
 .tk-i .tk-g { font-size: .875rem; font-weight: 600; color: var(--muted); }
 .tk-i.s2 .tk-g { color: var(--red); } .tk-i.s1 .tk-g { color: var(--amber); }
+.tk-i .tk-cc { flex: none; display: inline-flex; align-items: center; gap: .3rem; font-weight: 700; max-width: 12rem; }
+.tk-i .tk-cn { overflow: hidden; text-overflow: ellipsis; }
 .tk-i .tk-t { font-weight: 600; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; }
 .tk-none { display: inline-flex; align-items: center; height: 100%; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .tk-pause { flex: none; height: 1.75rem; }

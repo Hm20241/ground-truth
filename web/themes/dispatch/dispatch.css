@@ -298,6 +298,38 @@ body[data-view="wall"] { padding-bottom: 0; overflow: hidden; }
   .feedwrap { grid-template-columns: 220px minmax(0, 1fr); column-gap: 40px; }
 }
 
+/* ---------- last 24 hours, under the lead ---------- */
+.last24 { margin-top: 22px; border-top: 2px solid var(--ink); padding-top: 9px; max-width: 46em; position: relative; }
+.last24 > h2 { font: 700 14px/1.2 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; padding-bottom: 10px; }
+.last24-line { font: 400 17px/1.5 var(--serif); color: var(--ink); }
+.l24-th { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 4px; padding: 0; list-style: none; font-size: 15px; }
+.l24-th li { white-space: nowrap; }
+.l24-th b { font-weight: 600; }
+.l24-n { font: 900 17px/1 var(--serif); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.l24-sub { font: 700 14px/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); margin: 18px 0 8px; }
+.l24-strip { max-width: 560px; }
+.l24-bars { display: flex; align-items: flex-end; gap: 2px; height: 64px; border-bottom: 1px solid var(--ink); }
+.l24-bars i { flex: 1 1 0; min-width: 0; background: var(--rule); }
+.l24-bars i.ov { background: var(--slate); }
+.l24-bands { display: flex; margin-top: 3px; gap: 2px; font-size: 14px; color: var(--ink-2); }
+.l24-bands span { flex-basis: 0; text-align: center; border-top: 3px solid var(--rule); padding-top: 2px; white-space: nowrap; overflow: hidden; }
+.l24-bands span.ov { border-top-color: var(--slate); font-weight: 600; }
+.l24-axis { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-3); }
+.l24-alt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; margin: 0; list-style: none; }
+.l24-top { margin: 0; padding: 0; list-style: none; }
+.l24-item { display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 12px; padding: 10px 0 11px; border-top: 1px solid var(--rule); }
+.l24-text { font: 700 17px/1.3 var(--serif); margin: 2px 0 3px; overflow-wrap: anywhere; }
+.l24-text a { text-decoration: none; } .l24-text a:hover { text-decoration: underline; }
+.l24-more { font-size: 14px; color: var(--ink-3); }
+.last24 .hint { padding-top: 8px; }
+body[data-view="wall"] .last24 { display: none; }
+@media (max-width: 900px) {
+  .last24 { margin-top: 16px; }
+  .l24-th { display: block; } .l24-th li { white-space: normal; padding: 3px 0; }
+  .l24-item { grid-template-columns: 62px minmax(0, 1fr); column-gap: 10px; }
+  .l24-bars { height: 52px; }
+}
+
 /* ---------- phone and small tablet: one readable column ---------- */
 @media (max-width: 900px) {
   :root { --pad: 16px; --tabbar: calc(58px + env(safe-area-inset-bottom, 0px)); --gtt-h: 44px; --gtt-size: 15px; --gtt-font: 400 15px/1.2 var(--sans); }
@@ -396,6 +428,7 @@ span.tick-i { cursor: default; }
 .tick-ago { font: 700 14px/1.2 var(--sans); font-variant-numeric: tabular-nums; color: var(--accent); }
 .tick-tag { font: 400 14px/1.2 var(--sans); color: var(--ink-3); }
 .tick-tag .dot { margin-right: 6px; }
+.tick-c { font: 600 14px/1.2 var(--sans); color: var(--ink-2); }
 .tick-t { font: 700 16px/1.2 var(--serif); }
 .tick-empty { align-self: center; font-size: 15px; font-style: italic; color: var(--ink-3); }
 .tick-btn { flex: none; border: 1px solid var(--ink); background: transparent; border-radius: 3px; padding: 0 12px; min-height: 28px; min-width: 64px; font-size: 14px; font-weight: 600; }
@@ -413,7 +446,7 @@ body[data-view="wall"] .tick-row { max-width: none; padding: 0 2.2vw; gap: 1.2vw
 body[data-view="wall"] .wall { height: calc(100vh - var(--tick) - 1px); }
 body[data-view="wall"] .tick-btn { display: none; }
 body[data-view="wall"] .tick-label { font-size: 1.15vw; padding: 0.2vw 0.7vw; }
-body[data-view="wall"] .tick-ago, body[data-view="wall"] .tick-tag { font-size: 1.15vw; }
+body[data-view="wall"] .tick-ago, body[data-view="wall"] .tick-tag, body[data-view="wall"] .tick-c { font-size: 1.15vw; }
 body[data-view="wall"] .tick-t { font-size: 1.4vw; }
 body[data-view="wall"] .tick-i { padding: 0 1.4vw; gap: 0.7vw; }
 body[data-view="wall"] .tick-tag .dot { width: 0.75vw; height: 0.75vw; }
@@ -421,8 +454,10 @@ body[data-view="wall"] .tick-tag .dot { width: 0.75vw; height: 0.75vw; }
 
 /* ---------- 1.11.0: video (web/media.js draws the player; nothing from a video host loads until the reader clicks) ---------- */
 .e-vid { font-weight: 700; color: var(--ink-2); white-space: nowrap; }
-.tick-vid { font: 700 14px/1.2 var(--sans); color: var(--ink-2); }
+.tick-vid { font: 700 14px/1.2 var(--sans); color: var(--ink-2); display: inline-flex; align-items: center; }
+.tick-play { display: inline-block; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent var(--ink-2); }   /* the play mark is drawn, not a character: a font without it printed a grey page glyph */
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .e-body .gtm { margin: 4px 0; }
 .rows .gtm { display: block; }
 body[data-view="wall"] .tick-vid { font-size: 1.15vw; }
+body[data-view="wall"] .tick-play { border-width: 0.4vw 0 0.4vw 0.7vw; }

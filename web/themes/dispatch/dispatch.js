@@ -168,6 +168,33 @@
     return out;
   }
 
+  // ---------- country names and flags (for the Latest strip) ----------
+  // geo/theatres.json is the same static table the Classic theme reads (country -> name; ISO-2 -> ISO-3; names -> ISO-3). An entry's
+  // cc is an ISO-3 or ISO-2 code, a name, or a list of them (a pin gives [code, name]); the first one that is known is the country.
+  // No country, or a table that has not arrived: no prefix. The flag is built from the ISO-2 code (regional indicator letters).
+  let TH = { a3: {}, a2: {}, names: {} }, a2of = null;
+  const SHORTNAME = { USA: "United States", COD: "DR Congo" };
+  const countryOf = (e) => {
+    const list = [].concat(e && e.cc != null ? e.cc : []);
+    for (const k of list) {
+      const s = String(k == null ? "" : k).trim(); if (!s) continue;
+      const u0 = s.toUpperCase(), u = ({ SSD: "SDS", PSE: "PSX", XKX: "KOS", ESH: "SAH", ALA: "ALD" })[u0] || u0;
+      const a3 = s.length === 3 && TH.a3[u] ? u : s.length === 2 ? TH.a2[u0] : TH.names[s.toLowerCase().replace(/[’`]/g, "'").replace(/\s+travel advisory$/, "")];
+      const r = a3 && TH.a3[a3];
+      if (r && r[3]) {
+        if (!a2of) { a2of = {}; Object.entries(TH.a2 || {}).forEach(([c2, c3]) => { a2of[c3] = c2; }); }
+        return { a3, a2: a2of[a3] || "", name: SHORTNAME[a3] || r[3] };
+      }
+    }
+    return null;
+  };
+  const FLAGS = (() => { try { const g = document.createElement("canvas").getContext("2d"); g.font = "32px sans-serif";
+    return g.measureText("\u{1F1FA}").width > 0 && g.measureText("\u{1F1FA}\u{1F1E6}").width < g.measureText("\u{1F1FA}").width * 1.5; } catch (e) { return false; } })();   // a flag is one glyph where the system draws them
+  const flagOf = (a2) => (!/^[A-Z]{2}$/.test(a2 || "") ? "" : FLAGS ? String.fromCodePoint(...[...a2].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : a2);
+  // "🇺🇦 Ukraine" as HTML for a kicker line: the flag is aria-hidden, the name is text; no country, no output
+  const ctryHtml = (e) => { const c = countryOf(e); return c ? (c.a2 && flagOf(c.a2) ? `<span class="fl" aria-hidden="true">${esc(flagOf(c.a2))}</span> ` : "") + esc(c.name) : ""; };
+  fetch("geo/theatres.json?v=1.15.0", { cache: "force-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("theatres " + r.status)))).then((t) => { TH = t; a2of = null; if (S.loadedAt) emit("data"); }).catch(() => {});
+
   function buildEntries() {
     const out = [];
     ((S.events || {}).features || []).forEach((f) => {
@@ -175,12 +202,12 @@
       if (p.kind !== "event" || !p.ts_ms || !Number.isFinite(p.ts_ms)) return;
       const day = p.ts_source === "date";
       out.push({ id: "p" + p.id, pid: p.id, ts: day ? dayAt(p.ts_ms) : p.ts_ms, day: day ? p.ts_ms : 0, title: p.title, url: httpUrl(p.url), src: "pin", srcLabel: p.handle ? (/^r\//.test(p.handle) ? "" : "@") + p.handle : pinSource(p) ? "" : "Source map", from: pinSource(p),
-        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, theatre: p.theatre, cat: p.category, media: p.media, ll: f.geometry && f.geometry.coordinates });
+        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, theatre: p.theatre, cat: p.category, media: p.media, cc: [p.country, p.country_name], ll: f.geometry && f.geometry.coordinates });
     });
     [["wire", "w"], ["telegram", "t"]].forEach(([name, k]) => ((S.feeds[name] || {}).items || []).forEach((i) => {
       if (!Number.isFinite(i.ts_ms) || !i.ts_ms || !i.title) return;   // 1.7.3: a time that is not a number would stop the whole list drawing
       out.push({ id: k + i.id, ts: i.ts_ms, title: i.title, url: httpUrl(i.url), src: name, srcLabel: i.source_label || (name === "wire" ? "News wire" : "Telegram"),
-        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, media: i.media, summary: name === "wire" ? i.summary : "" });
+        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, media: i.media, cc: i.cc || i.countries, summary: name === "wire" ? i.summary : "" });
     }));
     out.sort((a, b) => b.ts - a.ts);
     S.entries = out;
@@ -285,7 +312,7 @@
   // a list that is redrawn on every data refresh keeps a video that is playing in it
   const setHtml = (el, html) => { if (el && !el.querySelector(".gtm-live")) el.innerHTML = html; };
   function entryHtml(e, opt) {
-    const o = opt || {}, vid = hasVideo(e), [cname, family] = cat(e.cat), th = thName(e.theatre), isNew = S.lastSeen && e.ts > S.lastSeen;
+    const o = opt || {}, cty = ctryHtml(e), vid = hasVideo(e), [cname, family] = cat(e.cat), th = thName(e.theatre), isNew = S.lastSeen && e.ts > S.lastSeen;
     const kick = [e.cat && e.cat !== "other" ? cname : "", th].filter(Boolean).join(" · ");
     const text = !o.full && e.title.length > 150 ? e.title.slice(0, 140).replace(/\s+\S*$/, "") + "…" : e.title;   // short lists keep long posts short
     const title = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
@@ -296,7 +323,7 @@
     return `<article class="entry${isNew ? " isnew" : ""}${window.GTMedia ? window.GTMedia.itemClass(e) : ""}" data-id="${esc(e.id)}">
       ${time}
       <div class="e-body">
-        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${esc(kick || SRC[e.src])}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
+        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${cty ? cty + " · " : ""}${esc(kick || SRC[e.src])}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
         <h3 class="e-title${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${title}</h3>
         ${o.full && e.summary ? `<p class="e-sum${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${esc(e.summary)}</p>` : ""}
         ${vid && !o.wall ? window.GTMedia.html(e, o.full ? null : { compact: true }) : ""}
@@ -339,6 +366,46 @@
       + (gone.length ? ` ${gone.map((k) => SRC[k]).join(" and ")}: not on this copy.` : "") + (miss.length ? ` Could not load: ${miss.join(", ")}.` : "");
   }
 
+  // ---------- last 24 hours: the pure part ----------
+  // Built only from the entries the page already holds. "Overnight" is always 8 PM to 8 AM Eastern, whichever clock the
+  // reader chose (the Eastern/UTC switch only changes how times are written). Date-only pins have no clock time and are left out.
+  const L24_RANK = { strike: 0, missile: 1, casualty: 2, energy: 3, maritime: 4, drone: 5, forces: 6, alert: 7 };
+  const L24_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+  const etHour = (ms) => Number(L24_FMT.format(ms)) % 24;
+  const isNight = (h) => h >= 20 || h < 8;
+  const l24Norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9À-￿]+/g, " ").trim().slice(0, 60);
+  function last24(entries, now) {
+    const H = 36e5, all = (entries || []).filter((e) => e && !e.day && Number.isFinite(e.ts) && e.ts <= now);
+    const cur = all.filter((e) => e.ts > now - 24 * H);   // no comparison with the day before: the sources are not equally deep and the map is updated in bursts
+    const keys = Object.keys(THEATRES), count = (list, k) => list.filter((e) => e.theatre === k).length;
+    const night = cur.filter((e) => isNight(etHour(e.ts)));
+    const byTheatre = keys.map((k) => ({ key: k, name: thName(k), n: count(cur, k), night: count(night, k) })).filter((t) => t.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    const hours = []; for (let i = 0; i < 24; i++) { const start = now - (24 - i) * H; hours.push({ start, n: 0, overnight: isNight(etHour(start + H / 2)) }); }
+    cur.forEach((e) => { hours[23 - Math.min(23, Math.floor((now - e.ts) / H))].n++; });
+    // the top list: significance by category, newest first inside a rank, one per place and category, no near-duplicate titles
+    const rank = (e) => (e.cat in L24_RANK ? L24_RANK[e.cat] : 8);
+    const seenT = {}, seenP = {}, top = [];
+    cur.slice().sort((a, b) => rank(a) - rank(b) || b.ts - a.ts).forEach((e) => {
+      if (top.length >= 6) return;
+      const t = (e.theatre || "") + "|" + l24Norm(e.title), pl = e.place || thName(e.theatre), pk = pl ? pl + "|" + (e.cat || "other") : "";
+      if (seenT[t] || (pk && seenP[pk])) return;
+      seenT[t] = 1; if (pk) seenP[pk] = 1; top.push(e);
+    });
+    const total = cur.length, n1 = (n) => nf(n) + " " + (n === 1 ? "entry" : "entries");
+    let sentence = "Nothing recorded in the last 24 hours.";
+    if (total) {
+      sentence = "In the last 24 hours: " + n1(total);
+      sentence += ".";
+      if (night.length) {
+        const nt = byTheatre.filter((t) => t.night).sort((a, b) => b.night - a.night || b.n - a.n).slice(0, 2);
+        sentence += " Overnight (8 PM to 8 AM Eastern) saw " + nf(night.length) + (total === night.length ? "" : " of them")
+          + (nt.length ? ", most in " + nt.map((t) => t.name + " (" + nf(t.night) + ")").join(", then ") : "") + ".";
+      }
+    }
+    return { total, prev: null, pct: null, kinds: [], reach: false, overnight: night.length, byTheatre, top, hours, sentence };
+  }
+  // ---------- end of the pure part ----------
+
   // ---------- front page ----------
   function renderLead() {
     const pic = (S.analysis || {}).picture, sum = S.summary || {};
@@ -380,6 +447,42 @@
     $("wzone").textContent = zlabel();
     // the wall list never shows a half-cut entry: drop the ones that do not fit
     requestAnimationFrame(() => { const box = $("wlatest"), max = box.getBoundingClientRect().bottom; [...box.children].forEach((c) => { c.hidden = c.getBoundingClientRect().bottom > max + 1; }); });
+  }
+  // The "Last 24 hours" block under the lead. Painted with the front page; a playing video is left alone (setHtml).
+  function renderLast24() {
+    const host = $("last24-body"); if (!host) return;
+    if (!S.loadedAt) { setHtml(host, `<p class="none">Loading</p>`); return; }
+    const r = last24(S.entries, Date.now());
+    if (!r.total) { setHtml(host, `<p class="last24-line none">Nothing recorded yet in the last 24 hours.</p>`); return; }
+    const th = r.byTheatre.map((t) => `<li><b>${esc(t.name)}</b> <span class="l24-n">${nf(t.n)}</span></li>`).join("");
+    const top = r.top.map((e) => {
+      const [cname, family] = cat(e.cat), place = e.place || thName(e.theatre) || "", vid = hasVideo(e), post = !!(window.GTMedia && window.GTMedia.isPost && window.GTMedia.isPost(e));
+      const label = post ? [cname, place].filter(Boolean).join(", ") : e.title.length > 150 ? e.title.slice(0, 140).replace(/\s+\S*$/, "") + "…" : e.title;
+      const line = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+      const hid = post ? ` <span class="gtm-text">${esc(e.title)}</span>` : "";   // the post's own words come back only when the reader turns the text on
+      return `<li class="l24-item${window.GTMedia ? window.GTMedia.itemClass(e) : ""}"><time class="e-time" datetime="${new Date(e.ts).toISOString()}">${esc(when(e.ts))}</time>
+        <div class="e-body"><p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${ctryHtml(e) ? ctryHtml(e) + " · " : ""}${esc([cname, place].filter(Boolean).join(" · "))}${vid ? ` · <span class="e-vid">▶ Video</span>` : ""}</p>
+        <p class="l24-text">${line}${hid}</p>
+        ${vid ? window.GTMedia.html(e, { compact: true }) : ""}
+        <p class="e-src">${e.src === "pin" ? "Event map" : esc(SRC[e.src] + " · " + e.srcLabel)}${e.ll ? ` · <button type="button" class="linkbtn" data-show="${esc(e.pid)}">Show on the map</button>` : ` · <a href="#/feed">Open the feed</a>`}</p></div></li>`;
+    }).join("");
+    const mx = Math.max(1, ...r.hours.map((h) => h.n));
+    const bars = r.hours.map((h) => `<i class="${h.overnight ? "ov" : "dy"}" style="height:${h.n ? Math.max(6, Math.round(h.n / mx * 100)) : 0}%" title="${esc(fmtTime(h.start) + ": " + plural(h.n, "entry", "entries"))}"></i>`).join("");
+    const runs = []; r.hours.forEach((h) => { const l = runs[runs.length - 1]; if (l && l.ov === h.overnight) l.n++; else runs.push({ ov: h.overnight, n: 1 }); });
+    const bands = runs.map((b) => `<span class="${b.ov ? "ov" : "dy"}" style="flex-grow:${b.n}">${b.n >= 3 ? (b.ov ? "Overnight" : "Daytime") : ""}</span>`).join("");
+    const ovN = r.hours.filter((h) => h.overnight).reduce((a, h) => a + h.n, 0), peak = r.hours.reduce((a, h) => (h.n > a.n ? h : a), r.hours[0]);
+    const alt = `Entries per hour, oldest to newest: ${r.hours.map((h) => h.n).join(", ")}.`;
+    const sum = S.summary || {}, sea = sum.ukmto_incidents_7d != null ? `<p class="l24-more">At sea: ${esc(plural(sum.ukmto_incidents_7d, "maritime incident"))} reported in 7 days.</p>` : "";
+    setHtml(host, `<p class="last24-line">${esc(r.sentence)}</p>
+      <ul class="l24-th" aria-label="Entries by theatre in the last 24 hours">${th || `<li class="none">No entries are tied to a theatre.</li>`}</ul>
+      <h3 class="l24-sub">The strip, hour by hour</h3>
+      <div class="l24-strip" role="img" aria-label="${esc(alt)}"><div class="l24-bars" aria-hidden="true">${bars}</div><div class="l24-bands" aria-hidden="true">${bands}</div>
+        <p class="l24-axis" aria-hidden="true"><span>24 hours ago</span><span>Now</span></p></div>
+      <ul class="l24-alt"><li>Overnight (8 PM to 8 AM Eastern): ${esc(plural(ovN, "entry", "entries"))} across ${nf(r.hours.filter((h) => h.overnight).length)} of the last 24 hours.</li>
+        <li>Daytime: ${esc(plural(r.total - ovN, "entry", "entries"))}.</li><li>Busiest hour: ${esc(fmtTime(peak.start))} ${esc(zlabel())}, ${esc(plural(peak.n, "entry", "entries"))}.</li></ul>
+      <h3 class="l24-sub">Most significant, overnight and since</h3>
+      <ul class="l24-top">${top}</ul>
+      <p class="hint">Ranked by kind: strikes and explosions first, then missiles and air defence, casualties, energy, attacks at sea, drones, forces and alerts. One per place and kind. Times are ${esc(zlabel())}.</p>${sea}`);
   }
   function renderWorld() {
     const pic = (S.analysis || {}).picture, by = (S.summary || {}).events_24h_by_theatre || {};
@@ -428,7 +531,7 @@
     renderMast();
     const v = S.route.view;
     if (v === "home" || v === "wall") { renderLead(); renderLatest(); }
-    if (v === "home") { renderWorld(); renderBriefs(); }
+    if (v === "home") { renderLast24(); renderWorld(); renderBriefs(); }
     if (v === "feed") renderFeed();
     emit("render", S.route);
   }
@@ -454,7 +557,7 @@
   window.addEventListener("hashchange", route);
 
   window.GT2 = { S, $, esc, nf, api, need, on, emit, THEATRES, FAMILY, CATS, cat, fam, thName, fmtTime, fmtDay, fmtShort, fmtDate, plural, when, ago, isoMs, zlabel, zText,
-    entryHtml, groupedHtml, hasVideo, setHtml, sentences, level, levelWord, tensionHtml, httpUrl, render, store, absent, due, statusKnown, NOT_HERE, PINSRC, pinSource, pinStats, dayOnly };
+    entryHtml, groupedHtml, hasVideo, setHtml, sentences, level, levelWord, tensionHtml, httpUrl, render, store, absent, due, statusKnown, NOT_HERE, PINSRC, pinSource, pinStats, dayOnly, last24, countryOf, flagOf, ctryHtml };
 
   // The version beside the live light, the theme button directly under it (themes/switch.js draws the button).
   if (window.GTTheme) { $("ver").textContent = window.GTTheme.version ? "v" + window.GTTheme.version : ""; window.GTTheme.mount($("themeslot")); }

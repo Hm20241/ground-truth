@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.0 (2026-12-01): X videos play, a Last 24 hours block, and flags on tickers and rows
+- **X videos play:** X's video host refuses requests that carry another site's address, which browsers always send for video, so X videos never played. A small same-origin relay (`/api/xv?id=<post id>&i=<n>`) now fetches the file without that address and passes it on, with range requests. It only serves video files that belong to an X post the server has already looked up, from video.twimg.com, so it cannot be used as an open proxy.
+- **Last 24 hours (Dispatch front page):** a plain-language summary, counts by theatre, an hourly strip with the overnight hours (8 PM to 8 AM Eastern) marked, and the top events of the day with their video. There is deliberately no comparison with the day before: the sources do not all keep two days of history, so it was misleading.
+- **Flags and country names:** the news ticker in all four themes starts each item with the country's flag and name, and so do the entry rows, map popups and Official rows.
+- **Fixes:** wire and Telegram countries were not being read by the Dispatch theme; the ticker's video marker is now drawn instead of a character some fonts cannot show.
+- **Code:** `web/media.js`, `gt/media_enrich.py`, `server.py`, and the four themes.
+
 ## 1.14.0 (2026-12-01): Telegram posts show only the video, and fewer error messages
 - **Telegram video only:** a link to a public Telegram post now shows just the post's video (with its preview and playback bar), without Telegram's embed and its text. A new `/api/tgpost?c=<channel>&id=<id>` reads the post's public embed page and returns only the video file and preview image, never the text. Answers are cached, the rate is limited, and private channels are refused.
 - **Quieter fallbacks:** a video link that turns out to have no playable video disappears. An item with none shows one line, "Watch on: Telegram · X". The "could not be played here" message now appears only when a real video file fails to load, once per item.

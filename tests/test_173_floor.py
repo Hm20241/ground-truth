@@ -52,6 +52,15 @@ views = dict(re.findall(r'^    (\w+): \{ name: "[^"]+", pins: .*?, feeds: (\[\[.
 check(set(views) == {"conflict", "air", "sea", "outages", "hazards", "advisories"}, "six map views, each naming its feeds (%s)" % sorted(views))
 check(all(n in views["sea"] for n in ('"ships"', '"ukmto"', '"portwatch"')), "the Sea view names ships, incidents at sea and chokepoints")
 
+# ---------- the ticker names each entry's country ----------
+_tk = BOARD[BOARD.index("const tkCc"):BOARD.index("function tkMeasure")]
+check("WF.ccTag(i)" in _tk and 'class="tk-fl" aria-hidden="true"' in _tk and 'class="tk-cn"' in _tk and '<span class="sr">, </span>' in _tk, "the ticker prints the country flag (aria-hidden) and name as text, read 'Country, headline'")
+check("${tkCc(i)}" in _tk, "the country opens the headline in the ticker item")
+check("WF.ccTag" in CORE and "geo/theatres.json" in BOARD and "cc: p.country" in PANELS and "cc: (i.countries || [])[0]" in PANELS, "the country comes from the log entry (pin country, first wire or Telegram country) and the shared a3 to a2 table")
+check("tk-cc" in CSS, "the ticker's country block is styled")
+check('SHORT = { USA: "United States", COD: "DR Congo" }' in CORE and "SHORT[a3] ||" in CORE, "Floor uses the same short country names as Classic and Dispatch")
+check("WF.ccHtml(i)" in BOARD[BOARD.index("function renderLog"):BOARD.index("function renderLog") + 6000] and "WF.ccHtml({ cc: p.country" in MAP and 'aria-hidden="true"' in CORE[CORE.index("WF.ccHtml"):CORE.index("WF.ccSet")], "log rows and map popups show the country flag (aria-hidden) and name")
+
 # ---------- hardening ----------
 check("if (![lon, lat, z].every(Number.isFinite)) return;" in BOARD, "a row with no position does nothing when pressed")
 check('data-fly="${+ll[0]},${+ll[1]},${+z || 5}"' in PANELS, "a row's position reaches the page as numbers only")

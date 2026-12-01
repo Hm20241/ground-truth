@@ -252,6 +252,7 @@
     S.net = (badN && !okN) || badRun >= 4 ? "offline" : S.failed.size ? "partial" : "ok"; emit("data", name); }, 60); };
 
   function start(wall) {
+    fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then((t) => { TH.a3 = t.a3 || {}; TH.a2of = {}; Object.entries(t.a2 || {}).forEach(([c2, c3]) => { TH.a2of[c3] = c2; }); changed("th"); }).catch(() => {});
     fetch("geo/alert-regions.json").then((r) => r.json()).then((fc) => { fc.features.forEach((f) => S.reg.set(f.id, f)); changed("reg"); }).catch(() => {});
     // only the extra pin feeds the server lists in its status: one it has never run would answer "not found"
     const extras = () => { const fs = (S.d.status || {}).feeds || {}; return EXTRA.filter((n) => n in fs); };
@@ -294,7 +295,23 @@
   // ---------- one list of entries ----------
   const WIRE_TOPIC = { maritime: "sea", cyber: "cyber", energy: "outages", aviation: "air", strike: "conflict", missile: "conflict", drone: "conflict", casualty: "conflict", forces: "conflict", security: "conflict" };
   const OUT_KIND = { power: ["Power outage", "bolt"], cellular: ["Mobile network", "signal"], websites: ["Website or app", "globe"], cloud: ["Cloud service", "globe"] };
-  const ccName = (a3) => (S.cc.get(a3) || {}).name || a3;
+  // 1.14.1, "add country name and flag to news ticker": geo/theatres.json (the same table the Classic theme reads) gives each
+  // ISO alpha-3 its alpha-2 and a name, so a flag is the two regional-indicator letters of the alpha-2. It loads in start().
+  const TH = { a3: {}, a2of: {} };
+  // the same short names as Classic's SHORT and Dispatch's SHORTNAME, so "United States of America" reads "United States" everywhere
+  const SHORT = { USA: "United States", COD: "DR Congo" };
+  const ccName = (a3) => SHORT[a3] || (TH.a3[a3] || [])[3] || (S.cc.get(a3) || {}).name || a3;
+  const ccFlag = (a3) => { const c = TH.a2of[a3]; return /^[A-Z]{2}$/.test(c || "") ? String.fromCodePoint(...[...c].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : ""; };
+  // the country a ticker item names: [flag, name] from its first country, or null (never a bare code, never empty)
+  // a row's place as HTML: the first country as flag (aria-hidden) and name, a second country by name; a pin at sea or any other
+  // place keeps its own text. Nothing when the entry has no place.
+  const placeHtml = (e) => {
+    const one = (a3, flag) => { const n = ccName(a3), nm = n && n !== a3 ? n : ""; return nm ? (flag && ccFlag(a3) ? `<span aria-hidden="true">${esc(ccFlag(a3))}</span> ` : "") + esc(nm) : ""; };
+    const list = e.ccs && e.ccs.length ? e.ccs.slice(0, 2) : e.tcc && e.place === e.cname ? [e.tcc] : null;
+    const parts = list ? list.map((c, n) => one(c, n === 0)).filter(Boolean) : [];
+    return parts.length ? parts.join(", ") : esc(e.place || "");
+  };
+  const ccTag = (e) => { const a3 = e.cc || e.tcc; if (!a3) return null; const n = ccName(a3), name = n && n !== a3 ? n : e.cname || ""; return name ? [ccFlag(a3), name] : null; };
   function build() {
     const now = Date.now(), out = [], d = S.d;
     const add = (e) => { if (!Number.isFinite(e.ts)) return; if (e.ts > now) e.ts = now; e.topics = e.topics || []; out.push(e); };
@@ -309,14 +326,14 @@
       if (p.thermal) facts.push(["Satellite", `${p.thermal.n} fire detection${+p.thermal.n === 1 ? "" : "s"} within ${p.thermal.nearest_km} km of this pin`]);
       if (p.ukmto) facts.push(["Sea incidents", `${p.ukmto.length} UKMTO notice${p.ukmto.length === 1 ? "" : "s"} within 60 km: ` + p.ukmto.slice(0, 4).map((u) => `#${u.num} ${u.type}`).join(", ")]);
       add({ id: "p" + hash(p.id), ts: p.ts_ms, title: p.title, kind: "Map pin", label: CATS[p.category] || "Event", group: "pins", topics, tone, c: COL[tone], glyph,
-        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, region: p.theatre, ll: f.geometry.coordinates, url: safeUrl(p.url),
+        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, tcc: p.country, cname: p.country_name, region: p.theatre, ll: f.geometry.coordinates, url: safeUrl(p.url),
         src: p.handle ? "@" + p.handle : "", urlLabel: p.platform === "x" ? "Open the post on X" : "Open the source post", facts, cat: p.category,
         pinsrc: p.source || "", media: p.media, summary: p.source && p.description ? p.description : "", note: from ? from[1] : "" });
     });
     [["wire", "News wire", "news"], ["telegram", "Telegram", "send"]].forEach(([name, kind, glyph]) => ((d[name] || {}).items || []).forEach((i) => {
       const t = WIRE_TOPIC[i.category];
       add({ id: name[0] + i.id, ts: i.ts_ms, title: i.title, kind, label: kind, group: name, topics: t ? [t] : [], glyph, src: i.source_label, region: i.theatre,
-        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], url: safeUrl(i.url), media: i.media, summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
+        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], ccs: i.countries || [], url: safeUrl(i.url), media: i.media, summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
         facts: (i.also_in || []).length ? [["Also reported by", i.also_in.slice(0, 4).map((x) => (typeof x === "string" ? x : x.source_label || x.source || "")).filter(Boolean).join(", ")]] : [] });
     }));
     ((d.official || {}).items || []).forEach((i, n) => add({ id: "o" + hash(i.url || i.title + n), ts: isDay(i.date) ? dayMs(i.date) : isoMs(i.date), dateOnly: isDay(i.date) ? i.date : null,
@@ -352,7 +369,7 @@
         active: !!c.ongoing, tone: c.ongoing ? "amber" : "slate", sub: "internet" }); });
     const CY = { ransom: "Ransomware claim", attack: "Reported cyber attack", ics: "Industrial systems advisory", kev: "Exploited vulnerability", ddos: "Denial-of-service target", cisa: "CISA advisory" };
     ((d.cyber || {}).items || []).forEach((i) => add({ id: "c" + hash(i.id), ts: i.ts_ms, title: i.title, kind: CY[i.kind] || "Cyber", label: CY[i.kind] || "Cyber", group: "cyber", topics: ["cyber"], glyph: "shield",
-      src: i.group || "", place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], url: safeUrl(i.url), urlLabel: "Open the source record",
+      src: i.group || "", place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], ccs: i.countries || [], url: safeUrl(i.url), urlLabel: "Open the source record",
       facts: [].concat(i.sector ? [["Sector", i.sector]] : [], i.ci ? [["Critical service", "Yes"]] : []), tone: i.ci ? "amber" : "slate",
       note: i.kind === "ransom" ? "A criminal group's own claim, not confirmed by the victim." : "" }));
     ((d.tfr || {}).items || []).forEach((i) => add({ id: "t" + hash(i.notam_id), ts: isoMs(i.effective), title: `Flight restriction: ${i.title}`, kind: "Flight restriction", label: "Flight restriction, " + (i.status || ""), group: "air", topics: ["air"],
@@ -402,5 +419,5 @@
   const setZone = (z) => { ZONE = S.zone = z === "utc" ? "utc" : "et"; LS.set("tz", ZONE); emit("zone"); };
 
   Object.assign(A, { $, esc, nf, LS, REDUCED, S, on, emit, ico, GLYPHS, COL, CATS, REGIONS, regionName, TOPICS, GROUPS, DEFAULT_GROUPS, FRONT_KIND, TOPIC_NEEDS, PIN_SRC, has, hasAny, topicOn, groupOn,
-    fmtT, fmtDate, dayKey, dayLabel, ago, when, whenShort, zText, zoneAbbr, isoMs, setZone, load, need, start, feed, hasVideo, centre, safeUrl, hash, ccName, due, ttl });
+    fmtT, fmtDate, dayKey, dayLabel, ago, when, whenShort, zText, zoneAbbr, isoMs, setZone, load, need, start, feed, hasVideo, centre, safeUrl, hash, ccName, ccFlag, ccTag, placeHtml, due, ttl });
 })();

@@ -41,9 +41,9 @@
   const MAKE = {
     pin: () => pins().map((f) => { const p = f.properties, day = WF.dayOnly(p); return { id: "p" + p.id, t: WF.pinT(p), noTime: day, tip: day ? `${WF.dayText(p.ts_ms)}. Date only: the day as the source gives it.` : "",
       title: p.title || "Untitled pin", url: p.url, media: p.media, kind: "pin", tag: catName(p.category), sev: catSev(p.category), cat: p.category,
-      src: WF.pinSrc(p) + (p.handle ? " · @" + p.handle : ""), theatre: p.theatre, ll: f.geometry && f.geometry.coordinates, h: WF.eventPop(p) }; }),
-    wire: () => ((D.wire || {}).items || []).map((i) => ({ id: "w" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "wire", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: i.source_label || i.source, theatre: i.theatre, sum: i.summary })),
-    tg: () => ((D.telegram || {}).items || []).map((i) => ({ id: "t" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "tg", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: "Telegram " + (i.source_label || ""), theatre: i.theatre, sum: i.summary })),
+      src: WF.pinSrc(p) + (p.handle ? " · @" + p.handle : ""), cc: p.country, cname: p.country_name, theatre: p.theatre, ll: f.geometry && f.geometry.coordinates, h: WF.eventPop(p) }; }),
+    wire: () => ((D.wire || {}).items || []).map((i) => ({ id: "w" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "wire", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: i.source_label || i.source, cc: (i.countries || [])[0], theatre: i.theatre, sum: i.summary })),
+    tg: () => ((D.telegram || {}).items || []).map((i) => ({ id: "t" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "tg", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: "Telegram " + (i.source_label || ""), cc: (i.countries || [])[0], theatre: i.theatre, sum: i.summary })),
     ukmto: () => ((D.ukmto || {}).items || []).map((i) => { const sev = /attack|hijack/i.test(i.type) ? 2 : /suspicious/i.test(i.type) ? 1 : 0;
       return { id: "u" + i.num, t: dayT(i.date), noTime: true, title: `${i.type}: ${i.where || "at sea"} (UKMTO #${i.num})`, url: i.url, media: i.media, kind: "ukmto", tag: i.type, sev, src: "UKMTO", ll: i.coord, sum: String(i.text || "").slice(0, 400),
         h: i.coord ? WF.popHtml(`${i.type}: ${i.where || "at sea"}`, `Maritime incident (UKMTO) #${esc(i.num)} · ${esc(i.date || "")}`, esc(String(i.text || "").slice(0, 320)), i.url, "Open the UKMTO notice", i) : "" }; }),

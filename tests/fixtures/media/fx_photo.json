@@ -1,0 +1,36 @@
+{
+ "code": 200,
+ "message": "OK",
+ "tweet": {
+  "id": "2122375113777562099",
+  "url": "https://x.com/mhmiranusa/status/2122375113777562099",
+  "text": "Current status of the Iranian Navy Bayandor-class corvette IRIS Naghdi in the port of Konarak.\nShe was hit in the first day of the 39-day war.",
+  "created_at": "Mon Nov 16 17:03:53 +0000 2026",
+  "lang": "en",
+  "likes": 522,
+  "views": 49078,
+  "community_note": null,
+  "author": {
+   "name": "Mehdi H.",
+   "screen_name": "mhmiranusa"
+  },
+  "media": {
+   "all": [
+    {
+     "id": "2122374838324953088",
+     "url": "https://pbs.twimg.com/media/HXQwq66WAAAgBgY.jpg?name=orig",
+     "width": 720,
+     "height": 1280,
+     "type": "photo"
+    },
+    {
+     "id": "2122374838295629824",
+     "url": "https://pbs.twimg.com/media/HXQwq6zWkAAsWRs.jpg?name=orig",
+     "width": 1280,
+     "height": 720,
+     "type": "photo"
+    }
+   ]
+  }
+ }
+}

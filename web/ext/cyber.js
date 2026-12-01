@@ -54,6 +54,9 @@
   let geoT = null;
   const loadGeo = () => { if (geoT) return; geoT = setTimeout(() => { geoT = null;
     GTX.api("cyber_geo").then((fc) => { const s = GTX.map.getSource("cyber"); if (s) s.setData(fc || empty); }).catch(() => {}); }, 1000); };
+  // 1.11.0: video attachments (media.js): "" when the item has none or media.js is absent
+  const vid = (o, opts) => { try { return window.GTMedia && o ? window.GTMedia.html(o, opts) : ""; } catch (err) { return ""; } };
+  const vbadge = (o) => { try { return window.GTMedia && window.GTMedia.has(o) ? ' <span class="badge vid" title="This item has a video">▶ Video</span>' : ""; } catch (err) { return ""; } };
   const redraw = () => { if (GTX.isOpen("cyber")) renderTab(document.getElementById("tab-cyber")); };
   GTX.feed("cyber", () => { loadGeo(); redraw(); });
   GTX.feed("bgp", () => { loadGeo(); redraw(); });
@@ -66,7 +69,7 @@
   GTX.stream({ key: "cyber", group: "cyber", label: "Cyber", data: () => F().cyber, items: (d) => (d.items || []).map((i) => ({
     id: "cy:" + i.id, ts: i.ts_ms || isoMs(i.ts), day: dayOnly(i), title: i.title, url: i.url, label: "Cyber · " + (i.kind || "incident"),
     where: (i.countries || []).slice(0, 3).map((c) => (GTX.country(c) || {}).name || c).join(", "), badge: i.ci ? "critical infra" : i.sector || "",
-    text: (i.tags || []).join(" "), th: ths(i.countries), ll: firstLl(i.countries), zoom: 4, cc: (i.countries || []).length ? i.countries : undefined })) });
+    text: (i.tags || []).join(" "), th: ths(i.countries), ll: firstLl(i.countries), zoom: 4, cc: (i.countries || []).length ? i.countries : undefined, media: i.media })) });
   GTX.stream({ key: "bgp", group: "internet", label: "RIPE routing", data: () => F().bgp, items: (d) => (d.countries || []).filter((r) => r.level === "drop" || r.level === "dip").map((r) => ({
     id: "bgp:" + r.a3 + r.latest, ts: isoMs(r.latest), title: `Routing ${r.level}: ${r.name}`, url: r.url, text: (r.reasons || []).join(", "),
     where: (r.reasons || []).slice(0, 2).join(", "), th: r.theatre || null, ll: firstLl([r.a3]), zoom: 4, cc: r.a3 || undefined })) });
@@ -103,7 +106,7 @@
       <div class="chips" id="cykinds">${Object.entries(KINDS).map(([k, t]) => `<button class="chip${ui.kinds.has(k) ? "" : " off"}" data-cykind="${k}">${t}</button>`).join("")}
         <button class="chip${ui.ci ? "" : " off"}" data-cyci="1">Critical infrastructure only</button></div>
       <ul class="feed">${items.map((i) => `<li style="--c:${i.ci ? CY : "var(--dim)"}"><div>${link(i.url) ? `<a href="${esc(link(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div>
-        <div class="muted small"><span class="badge">${esc(KINDS[i.kind] || i.kind)}</span> ${dayOnly(i) ? GTX.fmtDay(i.ts_ms || i.ts) : when(i.ts)}${(i.countries || []).length ? " · " + esc(i.countries.join(", ")) : ""}${i.sector ? " · " + esc(String(i.sector).slice(0, 60)) : ""}${i.cvss ? " · CVSS " + esc(i.cvss) : ""}</div></li>`).join("")}</ul>
+        <div class="muted small"><span class="badge">${esc(KINDS[i.kind] || i.kind)}</span> ${dayOnly(i) ? GTX.fmtDay(i.ts_ms || i.ts) : when(i.ts)}${(i.countries || []).length ? " · " + esc(i.countries.join(", ")) : ""}${i.sector ? " · " + esc(String(i.sector).slice(0, 60)) : ""}${i.cvss ? " · CVSS " + esc(i.cvss) : ""}${vbadge(i)}</div>${vid(i, { compact: true })}</li>`).join("")}</ul>
       <div class="muted small">Ransomware claims are the groups' own leak-site posts, not confirmed; victim names are not stored. ${RWL} (non-commercial).
         CISA: public domain / CC0. SANS ISC (CC BY-NC-SA). DDoSia target lists: witha.name. Routing: RIPEstat (no redistribution).</div>`;
     el.querySelector("#cykinds").onclick = (e) => {

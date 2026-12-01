@@ -57,8 +57,8 @@ telegram._sleep = slept.append
 
 # ---------------- module contract ----------------
 
-check(telegram.VERSION == "1.1" and telegram.PUBLIC_OK is False and telegram.NON_COMMERCIAL is True,
-      "VERSION 1.1, PUBLIC_OK False, NON_COMMERCIAL True")
+check(telegram.VERSION == "1.2" and telegram.PUBLIC_OK is False and telegram.NON_COMMERCIAL is True,
+      "VERSION 1.2, PUBLIC_OK False, NON_COMMERCIAL True")
 check(list(telegram.FEEDS) == ["telegram"] and telegram.FEEDS["telegram"] == (telegram.poll, 300),
       "FEEDS = {'telegram': (poll, 300)}")
 check(not set(telegram.FEEDS) & set(wire.FEEDS), "feed name does not clash with the wire")
@@ -245,6 +245,51 @@ out8 = telegram.poll(now=NOW, fetch=Net({"examplechan": "<html>%s</html>" % many
 check(out8["count"] == 300 and out8["total"] == 350 and out8["items"][0]["url"].endswith("/5349"),
       "at most 300 posts returned, newest first")
 check(len(json.dumps(out8, ensure_ascii=False).encode()) < 400000, "capped output under 400 KB")
+
+# ---------------- video attachments (1.2 / Ground Truth 1.11.0) ----------------
+# real_video.html: two REAL post blocks captured 2026-12-01 from t.me/s/nexta_live (a playable <video src> with a
+# YouTube link in the text; a video the preview will not play). The round video is SYNTHETIC in the real shape.
+RV, _ = telegram.parse_page(fx("real_video.html"), "nexta_live")
+RV = {p["id"]: p for p in RV}
+m1 = telegram.make_item(RV[127471], "nexta_live", RV[127471]["t"] + 60)["media"]
+check(m1[0]["kind"] == "file" and m1[0]["url"].startswith("https://cdn4.telesco.pe/file/da231f8906.mp4?token=") and
+      m1[0]["type"] == "video", "real post: <video src> captured as kind file (token URL kept whole)")
+check(m1[1] == {"type": "video", "kind": "youtube", "id": "OAKYPALx4zw", "url": "https://www.youtube.com/watch?v=OAKYPALx4zw"} and
+      len(m1) == 2, "real post: the YouTube link in the post text follows as kind youtube")
+check(telegram.make_item(RV[127472], "nexta_live", RV[127472]["t"] + 60)["media"] ==
+      [{"type": "video", "kind": "link", "url": "https://t.me/nexta_live/127472"}],
+      "real post: a video the preview will not play (no src) -> kind link to the post")
+ex = {p["id"]: p for p in telegram.parse_page(PAGE, "examplechan")[0]}
+i3 = telegram.make_item(ex[1003], "examplechan", NOW)
+check(i3["media"] == [{"type": "video", "kind": "file", "url": "https://cdn.example.invalid/video/1003.mp4"}] and i3["has_video"] is True,
+      "media-only video post: file URL in media, has_video kept")
+check("media" not in telegram.make_item(ex[1001], "examplechan", NOW), "a photo post has no media key")
+ROUND = ('<div class="tgme_widget_message" data-post="examplechan/2001"><div class="tgme_widget_message_bubble">'
+         '<div class="tgme_widget_message_roundvideo_player js-message_roundvideo_player"><div class="tgme_widget_message_roundvideo_wrap">'
+         '<video src="https://cdn.example.invalid/round/2001.mp4?a=1&amp;b=2" class="tgme_widget_message_roundvideo js-message_roundvideo" '
+         'width="100%" height="100%"></video></div></div><div class="tgme_widget_message_text js-message_text">Round clip '
+         '<a href="https://www.youtube.com/shorts/ZZZZZZZZZZZ">s</a> <a href="https://youtu.be/ZZZZZZZZZZZ">dup</a> '
+         '<a href="https://example.com/x">x</a></div>'
+         '<div class="tgme_widget_message_footer"><a class="tgme_widget_message_date" href="https://t.me/examplechan/2001">'
+         '<time datetime="2026-11-20T05:30:00+00:00" class="time">05:30</time></a></div></div></div>').encode()
+rp = telegram.parse_page(ROUND, "examplechan")[0][0]
+ri = telegram.make_item(rp, "examplechan", NOW)
+check(rp["has_video"] and [m["url"] for m in ri["media"]] == ["https://cdn.example.invalid/round/2001.mp4?a=1&b=2",
+                                                             "https://www.youtube.com/watch?v=ZZZZZZZZZZZ"],
+      "round video <video src> (entities decoded); a YouTube id linked twice and a plain page link: one youtube entry")
+five = dict(ex[1003], video_srcs=["https://v.example/%d.mp4" % i for i in range(5)])
+check(len(telegram.make_item(five, "examplechan", NOW)["media"]) == 3, "at most 3 media per post")
+bad = dict(ex[1003], video_srcs=["javascript:alert(1)", "ftp://v.example/a.mp4", "https://ok.example/v.mp4"])
+check([m["url"] for m in telegram.make_item(bad, "examplechan", NOW)["media"]] == ["https://ok.example/v.mp4"],
+      "only http(s) URLs kept (the item stays in the schema)")
+reset_state = os.path.join(telegram.wire.CACHE, telegram.STATE)
+if os.path.exists(reset_state):
+    os.remove(reset_state)
+outv = telegram.poll(now=RV[127472]["t"] + 600, fetch=lambda url, h: (200, {}, fx("real_video.html")), channels=("nexta_live",))
+mv = {x["url"]: x.get("media") for x in outv["items"]}
+check(mv["https://t.me/nexta_live/127471"][0]["kind"] == "file" and mv["https://t.me/nexta_live/127472"][0]["kind"] == "link",
+      "poll(): media reaches the output items and the state file")
+check(any(x.get("media") for x in json.load(open(reset_state, encoding="utf-8"))["items"].values()), "media persists in the state file")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("%d checks passed" % ok)

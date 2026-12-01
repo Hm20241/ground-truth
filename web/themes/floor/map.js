@@ -9,7 +9,11 @@
   const fc = (features) => ({ type: "FeatureCollection", features });
   const pt = (ll, properties) => ({ type: "Feature", geometry: { type: "Point", coordinates: ll }, properties });
   const link = (u, t) => (WF.url(u) ? `<a href="${esc(WF.url(u))}" target="_blank" rel="noopener">${esc(t || "Open the source")} ↗</a>` : "");
-  const pop = (title, meta, body, u, ut) => `<div class="pop"><h3>${esc(title)}</h3><div class="m">${meta}</div>${body ? `<p>${body}</p>` : ""}${link(u, ut) ? `<p>${link(u, ut)}</p>` : ""}</div>`;
+  // 1.11.0: `item` (optional) is anything that may carry `media`; its video is drawn click-to-play (GTMedia loads nothing until the reader clicks)
+  const vid = (item, compact) => (window.GTMedia && item && item.media ? window.GTMedia.html(item, compact ? { compact: true } : undefined) : "");
+  WF.vid = vid;
+  WF.hasVid = (item) => !!(window.GTMedia && item && item.media && window.GTMedia.has(item));
+  const pop = (title, meta, body, u, ut, item) => `<div class="pop"><h3>${esc(title)}</h3><div class="m">${meta}</div>${body ? `<p>${body}</p>` : ""}${WF.hasVid(item) ? `<p class="vidl">▶ Video</p>${vid(item)}` : ""}${link(u, ut) ? `<p>${link(u, ut)}</p>` : ""}</div>`;
   WF.popHtml = pop;
 
   // `feeds`: the feeds behind a view's layers, named as a reader would, for the "Not on this copy" line in the map key (1.7.1)
@@ -142,7 +146,7 @@
   WF.eventPop = (p) => { const own = !p.source || p.source === "map";
     return pop(p.title || "Untitled pin", `${esc((WF.CATS[p.category] || WF.CATS.other)[0])} · ${esc(p.country_name || WF.tname(p.theatre) || "")}<br>${!p.ts_ms ? "No date" : WF.dayOnly(p) ? esc(WF.dayText(p.ts_ms)) + " (day only)" : esc(WF.when(p.ts_ms))}`,
       own ? "" : `<span class="m">From ${esc(WF.pinSrc(p))}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>`,
-      p.url, p.platform === "x" ? "Open the post" : "Open the source"); };
+      p.url, p.platform === "x" ? "Open the post" : "Open the source", p); };
   WF.frontPop = (f) => { const k = WF.FRONT_KIND[f.kind], l = f.last;
     return pop(f.name, `${esc(k[0])} · ${esc(f.where || "")} · about ${nf(Math.round(f.km))} km`, `${esc(k[3])} <b>${nf(f.n24)}</b> pin${f.n24 === 1 ? "" : "s"} within ${WF.NEAR_KM} km in the last 24 h, <b>${nf(f.n72)}</b> in 72 h.${l ? ` Newest: “${esc(l.title)}” (${esc(WF.ago(l.ts_ms))}).` : ""}<br><span class="m">Drawn by the source map's curator. It moves only when they redraw it.</span>`); };
   const SETTERS = {
@@ -195,7 +199,7 @@
     },
     ukmto() {
       set("ukmto", fc(((WF.D.ukmto || {}).items || []).filter((i) => i.coord).map((i) => { const sev = /attack|hijack/i.test(i.type) ? 2 : /suspicious/i.test(i.type) ? 1 : 0;
-        return pt(i.coord, { sev, pin: `pin-${sev === 2 ? "wreck" : "ship"}-${hex(WF.SEVHEX[sev])}`, h: pop(`${i.type}: ${i.where || "at sea"}`, `Maritime incident (UKMTO) #${esc(i.num)} · ${esc(i.date || "")}`, esc(String(i.text || "").slice(0, 320)) + (String(i.text || "").length > 320 ? "…" : ""), i.url, "Open the UKMTO notice") }); })));
+        return pt(i.coord, { sev, pin: `pin-${sev === 2 ? "wreck" : "ship"}-${hex(WF.SEVHEX[sev])}`, h: pop(`${i.type}: ${i.where || "at sea"}`, `Maritime incident (UKMTO) #${esc(i.num)} · ${esc(i.date || "")}`, esc(String(i.text || "").slice(0, 320)) + (String(i.text || "").length > 320 ? "…" : ""), i.url, "Open the UKMTO notice", i) }); })));
     },
     portwatch() {
       set("pw", fc(((WF.D.portwatch || {}).chokepoints || []).filter((c) => c.lon != null && c.lat != null).map((c) => { const ch = (c.change_vs_year_pct || {}).total, col = ch == null ? PALE : ch <= -50 ? RED : ch <= -20 ? AMB : GRN;
@@ -207,13 +211,13 @@
       const out = [];
       [["power", "Power"], ["cellular", "Mobile network"], ["websites", "Website or service"], ["cloud", "Cloud or AI service"]].forEach(([n, label]) => ((WF.D[n] || {}).items || []).forEach((i) => {
         if (!i.active || !i.ll) return; const big = /major|critical/i.test(i.severity || "");
-        out.push(pt(i.ll, { big, col: big ? RED : AMB, h: pop(i.title, `${label} · ${esc(i.provider || "")} · ${esc(i.severity || "")} · ${esc(i.status || "")}`, esc(String(i.summary || "").slice(0, 260)), i.url) })); }));
+        out.push(pt(i.ll, { big, col: big ? RED : AMB, h: pop(i.title, `${label} · ${esc(i.provider || "")} · ${esc(i.severity || "")} · ${esc(i.status || "")}`, esc(String(i.summary || "").slice(0, 260)), i.url, undefined, i) })); }));
       set("infra", fc(out));
     },
     quakes() { set("quakes", fc((((WF.D.quakes || {}).geojson || {}).features || []).map((f) => { const p = f.properties, col = p.mag >= 6.5 ? RED : p.watch ? AMB : PALE;
-      return pt(f.geometry.coordinates, { col, r: Math.max(3, (p.mag - 3) * 3.2), h: pop(`M${p.mag} · ${p.place || ""}`, `${esc(p.kind || "earthquake")} · ${nf(p.depth_km)} km deep · ${esc(WF.when(WF.ms(p.time)))}`, esc(p.watch ? "On watch: " + (p.watch_reason || "") : ""), p.url) }); }))); },
+      return pt(f.geometry.coordinates, { col, r: Math.max(3, (p.mag - 3) * 3.2), h: pop(`M${p.mag} · ${p.place || ""}`, `${esc(p.kind || "earthquake")} · ${nf(p.depth_km)} km deep · ${esc(WF.when(WF.ms(p.time)))}`, esc(p.watch ? "On watch: " + (p.watch_reason || "") : ""), p.url, undefined, p) }); }))); },
     hazards() { set("hazards", fc((((WF.D.hazards || {}).geojson || {}).features || []).filter((f) => f.properties.type !== "EQ").map((f) => { const p = f.properties, col = p.alert === "Red" ? RED : p.alert === "Orange" ? AMB : PALE;
-      return pt(f.geometry.coordinates, { col, r: p.alert === "Green" ? 3.5 : 7, h: pop(`${p.type_label}: ${p.country_name || p.gdacs_country || ""}`, `Disaster alert (GDACS) · ${esc(p.alert)} · ${p.current ? "current" : "ended"}`, esc(p.severity || ""), p.url, "Open the GDACS report") }); }))); },
+      return pt(f.geometry.coordinates, { col, r: p.alert === "Green" ? 3.5 : 7, h: pop(`${p.type_label}: ${p.country_name || p.gdacs_country || ""}`, `Disaster alert (GDACS) · ${esc(p.alert)} · ${p.current ? "current" : "ended"}`, esc(p.severity || ""), p.url, "Open the GDACS report", p) }); }))); },
     advisories_geo() { set("adv", fc(((WF.D.advisories_geo || {}).features || []).map((f) => ({ type: "Feature", geometry: f.geometry, properties: { level: f.properties.level, h: pop(f.properties.country, `US travel advisory · level ${esc(f.properties.level)}: ${esc(f.properties.label || "")}`, `Dated ${esc(f.properties.date || "")}.`, f.properties.url, "Open the advisory") } })))); },
   };
   ["power", "cellular", "websites", "cloud"].forEach((n) => { SETTERS[n] = SETTERS.infra; });

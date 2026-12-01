@@ -78,7 +78,7 @@
 
   // ---------- state ----------
   const qs = new URLSearchParams(location.search);
-  WF.S = { board: "conflict", view: "conflict", theatre: "global", pane: "board", wide: "", src: "all", wall: qs.has("wall"), shown: 120 };
+  WF.S = { board: "conflict", view: "conflict", theatre: "global", pane: "board", wide: "", src: "all", wall: qs.has("wall"), shown: 120, vid: false };
   WF.D = {};        // loaded data by name
   WF.ERR = {};      // name -> message, for an honest "could not load" line
   WF.LOADING = new Set();

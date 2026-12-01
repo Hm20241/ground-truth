@@ -1,4 +1,4 @@
-"""Telegram channel posts from the public web previews. v1.1, 2026-11-20 (Ground Truth 1.5.0; v1.0 in 0.12.0).
+"""Telegram channel posts from the public web previews. v1.2, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0).
 
 Feed `telegram` (called every 300 s). Each channel's public preview page `https://t.me/s/<channel>` (no login, no
 API key, the newest ~20 posts) is fetched at most once every 5 min, one channel after another, 1.5 s apart.
@@ -24,6 +24,11 @@ hidden, so None). A post whose media Telegram will not preview gets the title "(
 come from gt/placer.py (which reads flag emoji and Russian / Ukrainian names too); idfofficial and UkraineNow fill in
 ISR / UKR when a post names no place. 48 h kept, newest 300 returned.
 
+1.2 adds `media` (see web/media.js) to a post that has a video: the `<video src>` URL the preview serves as
+{type "video", kind "file"} (a tokened telesco.pe CDN link; real captures 2026-12-01: 38 of 46 video posts had one);
+a video the preview will not play ("view in Telegram", mostly large files; 8 of 46) as kind "link" to the post;
+then YouTube links in the post text as kind "youtube". At most 3. Nothing is fetched: the URL was in the page.
+
 Terms: posts are the channels' own content, shown as short text with a link back. PUBLIC_OK is False, NON_COMMERCIAL
 is True. Several channels are partisan (rybar is Russian military-blogger content; idfofficial is a party to the
 war); the UI should show the channel on every post.
@@ -37,7 +42,7 @@ import urllib.error
 
 from . import geo, mymaps, placer, wire
 
-VERSION = "1.1"
+VERSION = "1.2"
 LICENCE = ("Telegram channel posts, each the channel's own content: short text with a link back; non-commercial, "
            "never for the trading agent, not for the public mirror.")
 ATTRIBUTION = "Public Telegram channel previews (t.me/s/<channel>); each post links to its channel."
@@ -74,6 +79,7 @@ _VIEWS = re.compile(r'class="tgme_widget_message_views"[^>]*>\s*([^<]+?)\s*<')
 _FWD = re.compile(r'class="tgme_widget_message_forwarded_from_name"[^>]*>(.*?)</(?:a|span)>', re.S)
 _PHOTO = re.compile(r'class="[^"]*\btgme_widget_message_photo(?:_wrap)?\b')
 _VIDEO = re.compile(r'class="[^"]*\btgme_widget_message_(?:video_player|video_wrap|video|roundvideo)\b|<video\b')
+_VIDEO_SRC = re.compile(r'<video\b[^>]*?\bsrc="([^"]+)"', re.I)  # a playable file (round videos are <video> too)
 _DOC = re.compile(r'class="[^"]*\btgme_widget_message_(?:document|voice|poll|sticker|location|venue|audio)')
 _SERVICE = re.compile(r'class="[^"]*\bservice_message\b')
 _UNSUPPORTED = re.compile(r'class="[^"]*\bmessage_media_not_supported\b')  # "view in Telegram" media
@@ -179,11 +185,12 @@ def parse_page(page, channel=None):
                 continue
             tm = _TIME.search(block)
             t = wire.parse_time(tm.group(1)) if tm else None
-            text = ""
+            text, text_html = "", ""
             for tx in _TEXT_OPEN.finditer(block):
                 if "reply" in tx.group(1):
                     continue
-                text = to_text(_inner_div(block, tx.end()))
+                text_html = _inner_div(block, tx.end())
+                text = to_text(text_html)
                 break
             vm, fm = _VIEWS.search(block), _FWD.search(block)
             reply_cut = re.sub(r'(?s)<a\b[^>]*class="tgme_widget_message_reply\b.*?</a>', "", block)
@@ -192,6 +199,8 @@ def parse_page(page, channel=None):
                           "has_photo": bool(_PHOTO.search(reply_cut)), "has_video": bool(_VIDEO.search(reply_cut)),
                           "has_document": bool(_DOC.search(reply_cut)),
                           "has_other_media": bool(_UNSUPPORTED.search(reply_cut)),
+                          "video_srcs": [u for u in (wire.media_url(v) for v in _VIDEO_SRC.findall(reply_cut)) if u],
+                          "text_yt": [e for e in wire.media_from_html(text_html) if e["kind"] == "youtube"],
                           "forwarded": bool(_FWD_ANY.search(reply_cut)),
                           "forwarded_from": wire.clean(fm.group(1)) or None if fm else None})
         except Exception:  # noqa: BLE001  fragile HTML: skip the piece, keep the page
@@ -224,7 +233,13 @@ def make_item(post, channel, now):
     if not countries and hint:
         countries, theatre, placed = [hint], geo.theatre_for_a3(hint), "source"
     cat, tags = mymaps.classify(title if not title.startswith("(") else "", None)
-    return {"id": hashlib.sha1(url.encode("utf-8")).hexdigest()[:16], "title": title, "url": url,
+    # 1.2: videos. A <video src> the preview carries is a playable file (kind file, token URL as served); a video the
+    # preview does not play (too big: "view in Telegram") links to the post; YouTube links in the text come last.
+    files = [wire.media_entry(u, declared=True) for u in post.get("video_srcs") or ()]
+    files = [e for e in files if e]
+    vids = files or ([{"type": "video", "kind": "link", "url": url}] if post.get("has_video") else [])
+    vids = wire.merge_media(vids, post.get("text_yt"))
+    it = {"id": hashlib.sha1(url.encode("utf-8")).hexdigest()[:16], "title": title, "url": url,
             "source": "telegram", "source_label": "@" + channel, "channel": channel, "ts_ms": int(t) * 1000,
             "ts": wire._iso(int(t)), "lang": lang_of(text), "countries": countries, "theatre": theatre,
             "placed": placed, "category": cat, "tags": tags,
@@ -232,6 +247,9 @@ def make_item(post, channel, now):
             "kind": "telegram", "views": post.get("views"), "has_photo": post.get("has_photo", False),
             "has_video": post.get("has_video", False), "forwarded": post.get("forwarded", False),
             "forwarded_from": post.get("forwarded_from")}
+    if vids:
+        it["media"] = vids
+    return it
 
 
 # ---------------- polling ----------------

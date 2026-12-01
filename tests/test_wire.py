@@ -67,8 +67,8 @@ def by_title(items, start):
 
 # ---------------- module contract ----------------
 
-check(wire.VERSION == "1.1" and wire.PUBLIC_OK is False and wire.NON_COMMERCIAL is True,
-      "VERSION 1.1, PUBLIC_OK False, NON_COMMERCIAL True")
+check(wire.VERSION == "1.2" and wire.PUBLIC_OK is False and wire.NON_COMMERCIAL is True,
+      "VERSION 1.2, PUBLIC_OK False, NON_COMMERCIAL True")
 check(list(wire.FEEDS) == ["wire"] and wire.FEEDS["wire"] == (wire.poll, 300), "FEEDS = {'wire': (poll, 300)}")
 check(all(n.isalpha() and n.islower() for n in wire.FEEDS), "feed name is lowercase letters only")
 check(wire.TIMEOUT <= 20 and "@" not in wire.UA and "mailto" not in wire.UA.lower() and "http" not in wire.UA,
@@ -355,7 +355,7 @@ check(os.path.exists(state_file) and not [f for f in os.listdir(wire.CACHE) if f
       "state saved as cache/wire_state.json, no temp file left (atomic replace)")
 check(set(out) >= {"version", "fetched_at", "count", "sources", "attribution", "items", "by_theatre", "by_country"},
       "output has the contract keys")
-check(out["version"] == "1.1" and out["fetched_at"] == "2026-11-20T06:00:00Z" and out["fetched"] == 8,
+check(out["version"] == "1.2" and out["fetched_at"] == "2026-11-20T06:00:00Z" and out["fetched"] == 8,
       "version, fetched_at, fetched")
 check(out["count"] == len(out["items"]) == 14 and out["total"] == 14, "14 stories (15 items, one title duplicate)")
 js = json.dumps(out, ensure_ascii=False)
@@ -471,6 +471,100 @@ _rk = wire.summary({"items": [_mk("football", "other", [], 0), _mk("strike", "st
                               _mk("wide", "other", ["a", "b"], 20), _mk("old strike", "strike", ["a"], 13 * 60)]}, per_theatre=3)
 check([x.split("] ")[1] for x in _rk["latest"]["africa"]] == ["strike", "wide", "football"],
       "summary(): conflict category first, then outlets, then newest; nothing older than 12 h: %s" % _rk["latest"])
+
+# ---------------- video attachments (1.2 / Ground Truth 1.11.0) ----------------
+# media_real.xml: REAL items captured 2026-12-01 (Africanews mp4 enclosures, YouTube embeds / links in InSight Crime,
+# North Press, Meduza and Military Times). The other forms below are SYNTHETIC but use the real tag shapes.
+MR = wire.parse_feed(fx("media_real.xml"))
+mr = {wire.clean(e["title"])[:8]: e["media"] for e in MR}
+check(mr["Sudan's "] == [{"type": "video", "kind": "file", "mime": "video/mp4",
+                              "url": "http://video.euronews.com/mp4/ED/62/63/66/09/ED_PYR_6263669_20261201072848.mp4"}],
+      "real Africanews: <enclosure type=video/mp4> -> kind file with mime, the image enclosure ignored")
+check(mr["Tiny 'ho"] == [], "real Africanews item with only an image enclosure has no media")
+check(mr["Chapo Is"] == [{"type": "video", "kind": "youtube", "id": "dJcsxCq5R9w",
+                              "url": "https://www.youtube.com/watch?v=dJcsxCq5R9w"}],
+      "real InSight Crime: <iframe src=youtube.com/embed/ID> in content:encoded -> kind youtube")
+npa = mr["Differen"][0]
+check(npa["kind"] == "youtube" and npa["id"] == "MT8-vOx0HDo" and npa["title"].startswith("Different faiths"),
+      "real North Press: iframe embed keeps its title attribute")
+check(mr["‘I wasn’"][0]["id"] == "b6E8wtnOka8" and mr["Civilian"][0]["id"] == "Cqe-gmrW5wY",
+      "real Meduza / Military Times: <a href=youtube.com/watch?v=ID> links -> kind youtube")
+BBCM = ("bbc", "BBC News", "https://feeds.example.invalid/rss2", wire.FAST, "en", None)
+mi = {x["title"][:8]: x for x in (wire.make_item(BBCM, r, NOW + 400000) for r in MR) if x}
+check("media" not in mi["Tiny 'ho"] and mi["Chapo Is"]["media"][0]["id"] == "dJcsxCq5R9w",
+      "make_item: media present with a video, key absent without one")
+
+
+def feed(entry):
+    return ('<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:yt="http://www.youtube.com/xml/schemas/2015" '
+            'xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
+            '<item><title>T</title><link>https://x.example/a</link><pubDate>Fri, 20 Nov 2026 05:30:00 GMT</pubDate>%s</item>'
+            '</channel></rss>' % entry).encode()
+
+
+def med(entry):
+    return wire.parse_feed(feed(entry))[0]["media"]
+
+
+check(med('<media:content url="https://v.example/c.mp4" medium="video" type="video/mp4"/>') ==
+      [{"type": "video", "kind": "file", "url": "https://v.example/c.mp4", "mime": "video/mp4"}], "media:content medium=video")
+check(med('<media:group><media:content url="https://v.example/stream?id=9" type="video/webm"/></media:group>')[0]["url"] ==
+      "https://v.example/stream?id=9", "media:group > media:content type video/* without a file extension")
+check(med('<media:content url="https://v.example/p.jpg" medium="image"/><enclosure url="https://v.example/a.mp3" type="audio/mpeg"/>') == [],
+      "image and audio attachments are not video")
+check(med('<enclosure url="https://v.example/live/master.m3u8" type="application/vnd.apple.mpegurl"/>')[0]["url"].endswith(".m3u8"),
+      "HLS enclosure kept as kind file")
+check(med('<yt:videoId>dQw4w9WgXcQ</yt:videoId>') == [{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ",
+                                                      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}], "yt:videoId")
+check(med('<media:player url="https://www.youtube.com/v/dQw4w9WgXcQ?version=3"/>')[0]["id"] == "dQw4w9WgXcQ", "media:player youtube")
+at = wire.parse_feed(b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A</title><link rel="alternate" href="https://x.example/b"/>'
+                     b'<link rel="enclosure" type="video/mp4" href="https://v.example/at.mp4"/><updated>2026-11-20T05:00:00Z</updated></entry></feed>')
+check(at[0]["media"][0]["url"] == "https://v.example/at.mp4" and at[0]["url"] == "https://x.example/b",
+      "Atom <link rel=enclosure type=video/*>; the alternate link is still the story link")
+H1 = ('<description><![CDATA[<p>x</p><video controls poster="https://v.example/p.jpg"><source src="https://v.example/h.mp4" type="video/mp4">'
+      '</video><picture><source srcset="a.webp" type="image/webp"></picture>]]></description>')
+check([m["url"] for m in med(H1)] == ["https://v.example/h.mp4"], "<video><source> in HTML kept; a <picture> <source> is not video")
+H2 = ('<description>&lt;p&gt;&lt;a href="https://youtu.be/AAAAAAAAAAA?t=4"&gt;a&lt;/a&gt; &lt;a href="https://www.youtube.com/shorts/BBBBBBBBBBB"&gt;b&lt;/a&gt; '
+      '&lt;iframe src="//www.youtube-nocookie.com/embed/CCCCCCCCCCC?rel=0"&gt;&lt;/iframe&gt; '
+      '&lt;a href="https://x.example/clip.MOV?dl=1"&gt;c&lt;/a&gt;&lt;/p&gt;</description>')
+r2 = med(H2)
+check([m.get("id") or m["url"] for m in r2] == ["CCCCCCCCCCC", "AAAAAAAAAAA", "BBBBBBBBBBB"] and len(r2) == wire.MEDIA_MAX,
+      "escaped HTML: youtu.be, shorts, protocol-relative nocookie embed; embeds first; capped at 3: %s" % r2)
+r3 = med('<description>&lt;a href="https://www.youtube.com/watch?v=AAAAAAAAAAA&amp;t=3"&gt;a&lt;/a&gt;&lt;a href="https://youtu.be/AAAAAAAAAAA"&gt;b&lt;/a&gt;'
+         '&lt;a href="https://x.example/clip.MOV?dl=1"&gt;c&lt;/a&gt;</description>')
+check(len(r3) == 2 and r3[0]["id"] == "AAAAAAAAAAA" and r3[1] == {"type": "video", "kind": "file", "url": "https://x.example/clip.MOV?dl=1"},
+      "same YouTube id twice is one entry; direct video link by extension (query ignored)")
+check(med('<description>&lt;a href="https://www.youtube.com/user/somechannel"&gt;ch&lt;/a&gt; &lt;a href="https://www.youtube.com/@x"&gt;x&lt;/a&gt; '
+          '&lt;a href="https://example.com/page.html"&gt;p&lt;/a&gt;</description>') == [],
+      "a YouTube channel link or an ordinary page is not a video")
+check(med('<enclosure url="javascript:alert(1)" type="video/mp4"/><enclosure url="ftp://v.example/a.mp4" type="video/mp4"/>'
+          '<enclosure url="data:video/mp4;base64,AAAA" type="video/mp4"/>') == [], "non-http(s) video URLs are dropped")
+check(wire.merge_media([{"type": "video", "kind": "file", "url": "https://v.example/%d.mp4" % i} for i in range(6)])[3:] == [],
+      "merge_media caps at 3")
+# stories: the copy of a story that carries a video lends it to the story
+A = {"id": "a1", "title": "Rebels seize northern town after heavy fighting overnight", "source": "x", "ts_ms": NOW * 1000 - 2 * H * 1000,
+     "countries": [], "also_in": []}
+B = dict(A, id="b1", source="y", ts_ms=A["ts_ms"] + 60000, media=[{"type": "video", "kind": "youtube", "id": "AAAAAAAAAAA",
+                                                                    "url": "https://www.youtube.com/watch?v=AAAAAAAAAAA"}])
+st_ = wire.build([A, B], NOW)[0]
+check(len(st_) == 1 and st_[0]["id"] == "a1" and st_[0]["media"][0]["id"] == "AAAAAAAAAAA" and st_[0]["also_in"] == ["y"],
+      "build(): two outlets, one story, the video of the later copy is kept")
+check("media" not in wire.build([A], NOW)[0][0], "build(): no media key when no copy has a video")
+# end to end: poll -> state file -> output
+wire.SOURCES = (("africanews", "Africanews", U + "media", wire.FAST, "en", "@africa"),)
+reset()
+netm = Net()
+netm.pages[U + "media"] = fx("media_real.xml")
+outm = wire.poll(now=NOW, fetch=netm)
+withm = [x for x in outm["items"] if x.get("media")]
+check(len(withm) == 6 and all(set(m) <= {"type", "kind", "url", "id", "mime", "title"} for x in withm for m in x["media"]),
+      "poll(): the 6 real items with a video reach the output with `media`")
+check(all("media" not in x for x in outm["items"] if x["title"].startswith("Tiny")), "poll(): no media key on a story without video")
+stm = json.load(open(state_file, encoding="utf-8"))
+check(sum(1 for x in stm["items"].values() if x.get("media")) == 6, "media persists in the state file")
+check(len(json.dumps(wire.fit(json.loads(json.dumps(outm)))["items"])) > 0 and
+      sum(1 for x in wire.fit(json.loads(json.dumps(outm)))["items"] if x.get("media")) == 6, "fit() keeps media")
+wire.SOURCES = TEST_SOURCES
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("%d checks passed" % ok)

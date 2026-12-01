@@ -9,6 +9,9 @@
   const TSU = { warning: "#f05252", advisory: "#f2853d", watch: "#f2b33d", information: "#60a5fa" };
   const RAD = "#e879f9";
   const when = (v, rel) => GTX.when(v, rel);  // 1.3.0: the page's zone (Eastern or UTC) and the time since
+  // 1.11.0: video attachments (media.js): "" when the item has none or media.js is absent
+  const vid = (o, opts) => { try { return window.GTMedia && o ? window.GTMedia.html(o, opts) : ""; } catch (err) { return ""; } };
+  const vbadge = (o) => { try { return window.GTMedia && window.GTMedia.has(o) ? ' <span class="badge vid" title="This item has a video">▶ Video</span>' : ""; } catch (err) { return ""; } };
   const F = () => GTX.S.feeds;
   const link = (u) => (/^https?:\/\//i.test(u || "") ? u : null);  // 1.7.3: only http(s) addresses become links
   const feats = (d) => { const f = ((d || {}).geojson || {}).features; return Array.isArray(f) ? f.filter((x) => x && x.properties) : []; };  // 1.7.3
@@ -44,16 +47,16 @@
     id: "ts:" + i.id, ts: isoMs(i.issued), url: i.url, label: i.source || "Bulletin", badge: i.level,
     title: `${i.cancelled && !/cancel/i.test(i.label || "") ? "Cancelled: " : ""}${i.label || i.title || "Bulletin"}${i.volcano || i.region ? ": " + (i.volcano || i.region) : ""}`,
     where: i.country_name || i.sea || "", th: i.theatre || (i.source === "JMA" ? "indo-pacific" : null),
-    ll: i.lon != null && i.lat != null ? [i.lon, i.lat] : null, zoom: 5, cc: i.country || i.country_name || undefined })) });
+    ll: i.lon != null && i.lat != null ? [i.lon, i.lat] : null, zoom: 5, cc: i.country || i.country_name || undefined, media: i.media })) });
   GTX.stream({ key: "radiation", group: "hazards", label: "BfS gamma", data: () => F().radiation, items: (d) => feats(d).map((f) => { const p = f.properties;
     return { id: "rad:" + p.id + p.measured, ts: isoMs(p.measured), title: `Gamma dose above baseline: ${p.name} (${p.ratio}×, ${p.value_usv} µSv/h)`,
       th: "europe-nato", ll: pt(f), zoom: 7, cc: p.country || undefined }; }) });
   GTX.stream({ key: "ntas", group: "alerts", label: "DHS NTAS", data: () => F().ntas, items: (d) => (d.items || []).map((a) => ({
     id: "ntas:" + (a.start || a.start_et), ts: isoMs(a.start), title: `NTAS ${a.type || a.kind || "bulletin"}${a.end_et ? " (to " + a.end_et + ")" : ""}`, url: a.url,
-    text: a.summary, th: "americas", cc: "USA" })) });
+    text: a.summary, th: "americas", cc: "USA", media: a.media })) });
   GTX.stream({ key: "ofac", group: "official", label: "OFAC", data: () => F().ofac, items: (d) => (d.items || []).map((i) => ({
     id: "ofac:" + i.url, ts: GTX.dayMs(i.date), day: true, title: i.title, url: i.url, badge: (i.programs || []).slice(0, 2).join(", "),
-    text: (i.programs || []).join(" "), th: i.theatres || [] })) });
+    text: (i.programs || []).join(" "), th: i.theatres || [], media: i.media })) });
 
   GTX.popup("sg-tsu", (f, lngLat) => {
     const p = f.properties;
@@ -78,10 +81,10 @@
     const sec = (title, body) => `<div class="card"><h4>${title}</h4>${body}</div>`;
     el.innerHTML =
       sec("US terrorism advisory (DHS NTAS)", !n ? `<div class="muted small">No data yet.</div>` : n.active
-        ? (n.items || []).map((a) => `<div class="stale">${esc(a.kind || a.type || "Bulletin")} · ${esc(a.start_et || "")} to ${esc(a.end_et || "open")}</div><div class="post">${esc(a.summary || "")}</div>${link(a.url) ? `<a href="${esc(link(a.url))}" target="_blank" rel="noopener">DHS ↗</a>` : ""}`).join("")
+        ? (n.items || []).map((a) => `<div class="stale">${esc(a.kind || a.type || "Bulletin")} · ${esc(a.start_et || "")} to ${esc(a.end_et || "open")}</div><div class="post">${esc(a.summary || "")}</div>${link(a.url) ? `<a href="${esc(link(a.url))}" target="_blank" rel="noopener">DHS ↗</a>` : ""}${vid(a, { compact: true })}`).join("")
         : `<div class="muted small">No active NTAS advisory (${nf(n.in_feed || 0)} in the feed).</div>`) +
       sec("Tsunami and volcano bulletins, 72 h", !t ? `<div class="muted small">No data yet.</div>` : (t.items || []).length
-        ? `<ul class="feed">${t.items.map((i) => `<li style="--c:${TSU[i.level] || TSU.information}"><div><b>${esc(i.label || i.title || "")}</b></div><div class="muted small">${esc(i.source)} · ${esc(i.level)} · ${when(i.issued)}${i.region ? " · " + esc(i.region) : ""}${link(i.url) ? ` · <a href="${esc(link(i.url))}" target="_blank" rel="noopener">bulletin ↗</a>` : ""}</div></li>`).join("")}</ul>`
+        ? `<ul class="feed">${t.items.map((i) => `<li style="--c:${TSU[i.level] || TSU.information}"><div><b>${esc(i.label || i.title || "")}</b></div><div class="muted small">${esc(i.source)} · ${esc(i.level)} · ${when(i.issued)}${i.region ? " · " + esc(i.region) : ""}${link(i.url) ? ` · <a href="${esc(link(i.url))}" target="_blank" rel="noopener">bulletin ↗</a>` : ""}${vbadge(i)}</div>${vid(i, { compact: true })}</li>`).join("")}</ul>`
         : `<div class="muted small">No bulletins in the last 72 hours.</div>`) +
       sec("Radiation (German gamma network, BfS)", !r ? `<div class="muted small">No data yet.</div>` :
         `<div>${nf(rs.reporting || 0)} of ${nf(rs.stations || 0)} stations reporting · network median ${rs.network_median_usv != null ? esc(rs.network_median_usv) + " µSv/h" : "–"}${rs.network_change_pct != null ? ` (${rs.network_change_pct > 0 ? "+" : ""}${esc(rs.network_change_pct)}% vs baseline)` : ""} · measured to ${when(rs.measured_until)}</div>` +
@@ -89,7 +92,7 @@
         (feats(r).length ? `<ul class="feed">${feats(r).map((f) => `<li style="--c:${RAD}"><b>${esc(f.properties.name)}</b> <span class="muted small">${esc(f.properties.value_usv)} µSv/h · ${esc(f.properties.ratio)}× baseline · ${when(f.properties.measured)}</span></li>`).join("")}</ul>`
           : `<div class="muted small">No station above ${esc((rs.thresholds || {}).ratio || 2)}× its baseline.</div>`)) +
       sec("US sanctions actions (OFAC)", !o ? `<div class="muted small">No data yet.</div>` :
-        `<ul class="feed">${(o.items || []).slice(0, 15).map((i) => `<li><div>${link(i.url) ? `<a href="${esc(link(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div><div class="muted small">${esc(i.date)} · ${(i.programs || []).map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")}</div></li>`).join("")}</ul>`) +
+        `<ul class="feed">${(o.items || []).slice(0, 15).map((i) => `<li><div>${link(i.url) ? `<a href="${esc(link(i.url))}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div><div class="muted small">${esc(i.date)} · ${(i.programs || []).map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")}${vbadge(i)}</div>${vid(i, { compact: true })}</li>`).join("")}</ul>`) +
       `<div class="muted small">NOAA, DHS and OFAC: US government, public domain. JMA: Japan Meteorological Agency website (edited). BfS: dl-de/by-2-0.</div>`;
   }
   GTX.tab({ id: "signals", label: "Signals", before: "sources", render: renderTab });

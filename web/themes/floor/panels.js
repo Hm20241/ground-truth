@@ -40,24 +40,24 @@
   const dateText = (d) => (dateOnly(d) ? d : Number.isFinite(Date.parse(d)) ? `${WF.fmtDay(Date.parse(d))}, ${WF.fmtT(Date.parse(d))}` : String(d || ""));
   const MAKE = {
     pin: () => pins().map((f) => { const p = f.properties, day = WF.dayOnly(p); return { id: "p" + p.id, t: WF.pinT(p), noTime: day, tip: day ? `${WF.dayText(p.ts_ms)}. Date only: the day as the source gives it.` : "",
-      title: p.title || "Untitled pin", url: p.url, kind: "pin", tag: catName(p.category), sev: catSev(p.category), cat: p.category,
+      title: p.title || "Untitled pin", url: p.url, media: p.media, kind: "pin", tag: catName(p.category), sev: catSev(p.category), cat: p.category,
       src: WF.pinSrc(p) + (p.handle ? " · @" + p.handle : ""), theatre: p.theatre, ll: f.geometry && f.geometry.coordinates, h: WF.eventPop(p) }; }),
-    wire: () => ((D.wire || {}).items || []).map((i) => ({ id: "w" + i.id, t: i.ts_ms, title: i.title, url: i.url, kind: "wire", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: i.source_label || i.source, theatre: i.theatre, sum: i.summary })),
-    tg: () => ((D.telegram || {}).items || []).map((i) => ({ id: "t" + i.id, t: i.ts_ms, title: i.title, url: i.url, kind: "tg", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: "Telegram " + (i.source_label || ""), theatre: i.theatre, sum: i.summary })),
+    wire: () => ((D.wire || {}).items || []).map((i) => ({ id: "w" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "wire", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: i.source_label || i.source, theatre: i.theatre, sum: i.summary })),
+    tg: () => ((D.telegram || {}).items || []).map((i) => ({ id: "t" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "tg", tag: catName(i.category), sev: catSev(i.category), cat: i.category, src: "Telegram " + (i.source_label || ""), theatre: i.theatre, sum: i.summary })),
     ukmto: () => ((D.ukmto || {}).items || []).map((i) => { const sev = /attack|hijack/i.test(i.type) ? 2 : /suspicious/i.test(i.type) ? 1 : 0;
-      return { id: "u" + i.num, t: dayT(i.date), noTime: true, title: `${i.type}: ${i.where || "at sea"} (UKMTO #${i.num})`, url: i.url, kind: "ukmto", tag: i.type, sev, src: "UKMTO", ll: i.coord, sum: String(i.text || "").slice(0, 400),
-        h: i.coord ? WF.popHtml(`${i.type}: ${i.where || "at sea"}`, `Maritime incident (UKMTO) #${esc(i.num)} · ${esc(i.date || "")}`, esc(String(i.text || "").slice(0, 320)), i.url, "Open the UKMTO notice") : "" }; }),
-    cyber: () => ((D.cyber || {}).items || []).map((i) => ({ id: "c" + i.id, t: i.ts_ms, title: i.title, url: i.url, kind: "cyber", tag: { ransom: "Ransomware claim", attack: "Reported attack", ics: "Industrial-control advisory", kev: "Exploited flaw", ddos: "DDoS target", cisa: "CISA advisory" }[i.kind] || "Cyber",
+      return { id: "u" + i.num, t: dayT(i.date), noTime: true, title: `${i.type}: ${i.where || "at sea"} (UKMTO #${i.num})`, url: i.url, media: i.media, kind: "ukmto", tag: i.type, sev, src: "UKMTO", ll: i.coord, sum: String(i.text || "").slice(0, 400),
+        h: i.coord ? WF.popHtml(`${i.type}: ${i.where || "at sea"}`, `Maritime incident (UKMTO) #${esc(i.num)} · ${esc(i.date || "")}`, esc(String(i.text || "").slice(0, 320)), i.url, "Open the UKMTO notice", i) : "" }; }),
+    cyber: () => ((D.cyber || {}).items || []).map((i) => ({ id: "c" + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: "cyber", tag: { ransom: "Ransomware claim", attack: "Reported attack", ics: "Industrial-control advisory", kev: "Exploited flaw", ddos: "DDoS target", cisa: "CISA advisory" }[i.kind] || "Cyber",
       sev: i.ci ? 1 : 0, src: i.sector ? "Sector: " + i.sector : "Cyber feed" })),
-    quake: () => (((D.quakes || {}).geojson || {}).features || []).map((f) => { const p = f.properties; return { id: "q" + p.id, t: Date.parse(p.time), title: `M${Number(p.mag).toFixed(1)} · ${p.place || ""}`, url: p.url, kind: "quake", tag: p.watch ? "Earthquake on watch" : "Earthquake", sev: p.mag >= 6.5 ? 2 : p.watch ? 1 : 0,
-      src: p.source, theatre: p.theatre, ll: f.geometry.coordinates, sum: p.watch_reason || "", h: WF.popHtml(`M${p.mag} · ${p.place || ""}`, `${nf(p.depth_km)} km deep · ${esc(WF.when(Date.parse(p.time)))}`, esc(p.watch_reason || ""), p.url) }; }),
-    hazard: () => (((D.hazards || {}).geojson || {}).features || []).filter((f) => f.properties.type !== "EQ").map((f) => { const p = f.properties; return { id: "h" + p.id, t: Math.min(Date.parse(p.modified || p.from), Date.now()), title: `${p.type_label}: ${p.country_name || p.gdacs_country || ""}`, url: p.url, kind: "hazard",
-      tag: p.alert + " alert", sev: p.alert === "Red" ? 2 : p.alert === "Orange" ? 1 : 0, src: "GDACS", theatre: p.theatre, ll: f.geometry.coordinates, sum: p.severity || "", h: WF.popHtml(`${p.type_label}: ${p.country_name || ""}`, `Disaster alert (GDACS) · ${esc(p.alert)}`, esc(p.severity || ""), p.url, "Open the GDACS report") }; }),
-    official: () => ((D.official || {}).items || []).map((i, n) => ({ id: "o" + n + i.date, t: dayT(i.date), noTime: dateOnly(i.date), title: i.title, url: i.url, kind: "official", tag: "Statement", sev: 0, src: i.source })),
-    embassy: () => (((D.alerts || {}).embassy || {}).items || []).map((i) => ({ id: "e" + i.id, t: i.t * 1000, title: i.title, url: i.url, kind: "embassy", tag: "Embassy alert", sev: 1, src: "US Embassy", sum: i.event || "" })),
+    quake: () => (((D.quakes || {}).geojson || {}).features || []).map((f) => { const p = f.properties; return { id: "q" + p.id, t: Date.parse(p.time), title: `M${Number(p.mag).toFixed(1)} · ${p.place || ""}`, url: p.url, media: p.media, kind: "quake", tag: p.watch ? "Earthquake on watch" : "Earthquake", sev: p.mag >= 6.5 ? 2 : p.watch ? 1 : 0,
+      src: p.source, theatre: p.theatre, ll: f.geometry.coordinates, sum: p.watch_reason || "", h: WF.popHtml(`M${p.mag} · ${p.place || ""}`, `${nf(p.depth_km)} km deep · ${esc(WF.when(Date.parse(p.time)))}`, esc(p.watch_reason || ""), p.url, undefined, p) }; }),
+    hazard: () => (((D.hazards || {}).geojson || {}).features || []).filter((f) => f.properties.type !== "EQ").map((f) => { const p = f.properties; return { id: "h" + p.id, t: Math.min(Date.parse(p.modified || p.from), Date.now()), title: `${p.type_label}: ${p.country_name || p.gdacs_country || ""}`, url: p.url, media: p.media, kind: "hazard",
+      tag: p.alert + " alert", sev: p.alert === "Red" ? 2 : p.alert === "Orange" ? 1 : 0, src: "GDACS", theatre: p.theatre, ll: f.geometry.coordinates, sum: p.severity || "", h: WF.popHtml(`${p.type_label}: ${p.country_name || ""}`, `Disaster alert (GDACS) · ${esc(p.alert)}`, esc(p.severity || ""), p.url, "Open the GDACS report", p) }; }),
+    official: () => ((D.official || {}).items || []).map((i, n) => ({ id: "o" + n + i.date, t: dayT(i.date), noTime: dateOnly(i.date), title: i.title, url: i.url, media: i.media, kind: "official", tag: "Statement", sev: 0, src: i.source })),
+    embassy: () => (((D.alerts || {}).embassy || {}).items || []).map((i) => ({ id: "e" + i.id, t: i.t * 1000, title: i.title, url: i.url, media: i.media, kind: "embassy", tag: "Embassy alert", sev: 1, src: "US Embassy", sum: i.event || "" })),
   };
-  ["power", "cellular", "websites", "cloud"].forEach((n) => { MAKE[n] = () => ((D[n] || {}).items || []).map((i) => ({ id: n + i.id, t: i.ts_ms, title: i.title, url: i.url, kind: n, tag: (i.active ? "Active" : "Resolved") + (i.severity ? ", " + i.severity : ""),
-    sev: !i.active ? 0 : /major|critical/i.test(i.severity || "") ? 2 : 1, src: i.provider || "", ll: i.ll, sum: i.summary || "", h: i.ll ? WF.popHtml(i.title, `${esc(i.provider || "")} · ${esc(i.status || "")}`, esc(String(i.summary || "").slice(0, 260)), i.url) : "" })); });
+  ["power", "cellular", "websites", "cloud"].forEach((n) => { MAKE[n] = () => ((D[n] || {}).items || []).map((i) => ({ id: n + i.id, t: i.ts_ms, title: i.title, url: i.url, media: i.media, kind: n, tag: (i.active ? "Active" : "Resolved") + (i.severity ? ", " + i.severity : ""),
+    sev: !i.active ? 0 : /major|critical/i.test(i.severity || "") ? 2 : 1, src: i.provider || "", ll: i.ll, sum: i.summary || "", h: i.ll ? WF.popHtml(i.title, `${esc(i.provider || "")} · ${esc(i.status || "")}`, esc(String(i.summary || "").slice(0, 260)), i.url, undefined, i) : "" })); });
   WF.KIND_NAME = { pin: "Map pins", wire: "News wire", tg: "Telegram", ukmto: "Incidents at sea", power: "Power", cellular: "Mobile", websites: "Web", cloud: "Cloud and AI", cyber: "Cyber", quake: "Earthquakes", hazard: "Disaster alerts", official: "Statements", embassy: "Embassy alerts" };
   // the status feed behind each kind of log entry (map pins ride on the core replies)
   WF.KIND_FEED = { wire: "wire", tg: "telegram", ukmto: "ukmto", power: "power", cellular: "cellular", websites: "websites", cloud: "cloud", cyber: "cyber", quake: "quakes", hazard: "hazards", official: "official", embassy: "embassy" };
@@ -77,7 +77,7 @@
       return row({ tag: "button", attrs: `data-th="${k}" data-k="th-${k}" aria-pressed="${WF.S.theatre === k}" aria-label="${esc(WF.tname(k))}: level ${lvl == null ? "not given" : lvl + " of 10, " + levelWord(lvl)}${tr ? ", " + esc(tr) : ""}; ${nf(by[k] || 0)} pins in 24 hours"`,
         lead: lead.lv(lvl == null ? "–" : lvl, levelSt(lvl), lvl == null ? "No analyst reading" : `Analyst level ${lvl} of 10: ${levelWord(lvl)}`),
         name: esc(WF.tname(k)) + (tr === "rising" ? ' <span class="muted" title="rising">▲</span>' : /eas|fall/.test(tr) ? ' <span class="muted" title="easing">▼</span>' : ""),
-        sub: n ? `${esc(WF.dayOnly(n) ? WF.dayText(n.ts_ms) : WF.agoShort(n.ts_ms))} · ${esc(n.title)}` : "No pin in this theatre", val: nf(by[k] || 0) }); };
+        sub: n ? `${esc(WF.dayOnly(n) ? WF.dayText(n.ts_ms) : WF.agoShort(n.ts_ms))} · ${WF.hasVid(n) ? "▶ Video · " : ""}${esc(n.title)}` : "No pin in this theatre", val: nf(by[k] || 0) }); };
     return { title: "Theatres", right: `<button type="button" class="chip" data-th="global" data-k="th-global" aria-pressed="${WF.S.theatre === "global"}" title="Show every theatre on the map and in the log">All theatres${D.events ? " · " + nf(ps.n24) : ""}</button>`,
       html: WF.wait(["events"]) || colhead(`<span title="The analyst's 0 to 10 reading: 7 and up active, 4 to 6 elevated, under 4 normal">Level</span>`, "Theatre, newest pin", "Pins 24 h") + keys.map(one).join("") };
   }
@@ -201,7 +201,7 @@
   function offA() {
     const its = ((D.official || {}).items || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, WF.S.wall ? 6 : 14);
     return { title: "Official statements", right: D.official ? `${nf((D.official.items || []).length)} newest` : "",
-      html: WF.wait(["official"]) || its.map((i) => row({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener"` : "", cls: "doc", lead: "", wrap: true, name: esc(i.title), sub: `${esc(i.source)} · ${esc(dateText(i.date))}`, val: "" })).join("") };
+      html: WF.wait(["official"]) || its.map((i) => row({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener"` : "", cls: "doc", lead: "", wrap: true, name: esc(i.title), sub: `${esc(i.source)} · ${esc(dateText(i.date))}${WF.hasVid(i) ? " · ▶ Video" : ""}`, val: "" }) + WF.vid(i, true)).join("") };
   }
   function offB() {
     const ta = (D.summary || {}).travel_advisories || {}, up = ta.updated_14d_level3plus || [], ch = ta.level_changes || [];
@@ -215,7 +215,7 @@
     const em = (D.alerts || {}).embassy || {}, c = em.counts || {}, its = (em.items || []).slice().sort((a, b) => b.t - a.t).slice(0, 2);
     return { title: "US embassy alerts", right: "",
       html: WF.wait(["alerts"]) || (gone("embassy") ? note(NOC) : "") || tiles([{ st: c["24h"] ? "amber" : "green", k: "Last 24 h", b: nf(c["24h"]), s: "" }, { k: "Last 72 h", b: nf(c["72h"]), s: "" },
-        ...its.map((i) => ({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener" style="text-decoration:none"` : "", k: WF.ago(i.t * 1000), b: `<span style="font-size:1rem;line-height:1.3;display:block">${esc(i.title)}</span>`, s: "" }))]) };
+        ...its.map((i) => ({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener" style="text-decoration:none"` : "", k: WF.ago(i.t * 1000), b: `<span style="font-size:1rem;line-height:1.3;display:block">${WF.hasVid(i) ? "▶ Video · " : ""}${esc(i.title)}</span>`, s: "" }))]) + its.map((i) => WF.vid(i, true)).join("") };
   }
 
   WF.BOARDS = {

@@ -596,17 +596,20 @@ def brief():
 def xpost(post_id):
     if not re.fullmatch(r"\d{5,25}", post_id or ""):
         raise ValueError("bad id")
+    from gt import media_enrich  # 1.11.0
     d = os.path.join(CACHE, "x")
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, post_id + ".json")
-    if os.path.exists(p):
-        return json.load(open(p))
-    t = feeds.get_json("https://api.fxtwitter.com/status/" + post_id, timeout=20).get("tweet") or {}
-    media = [{"type": m.get("type"), "url": m.get("thumbnail_url") or m.get("url")}
-             for m in ((t.get("media") or {}).get("all") or [])][:4]
-    out = {"text": t.get("text"), "created_at": t.get("created_at"), "author": (t.get("author") or {}).get("name"),
-           "handle": (t.get("author") or {}).get("screen_name"), "likes": t.get("likes"), "views": t.get("views"),
-           "lang": t.get("lang"), "media": media, "community_note": bool(t.get("community_note"))}
+    old = json.load(open(p)) if os.path.exists(p) else None
+    if old is not None and "videos" in old:   # 1.11.0: answers cached before `videos` existed are fetched again
+        return old
+    try:
+        t = feeds.get_json("https://api.fxtwitter.com/status/" + post_id, timeout=20).get("tweet") or {}
+    except Exception:
+        if old is not None:
+            return old
+        raise
+    out = media_enrich.fx_record(t)   # same keys as before, plus `videos` (web/media.js contract)
     json.dump(out, open(p, "w"))
     return out
 

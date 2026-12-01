@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Real items captured 2026-12-01 from Africanews, InSight Crime, North Press Agency, Meduza and Military Times feeds
+     (the feeds' own markup, long article bodies cut to a window around the video). Used by tests/test_wire.py. -->
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:wfw="http://wellformedweb.org/CommentAPI/" xmlns:slash="http://purl.org/rss/1.0/modules/slash/" xmlns:sy="http://purl.org/rss/1.0/modules/syndication/" xmlns:news="http://www.pugpig.com/news">
+<channel><title>Real video items 2026-12-01</title><link>https://example.invalid/</link><description>fixture</description>
+<item><title>Sudan's security forces disperse cost-of-living protests in Port Sudan</title><link>http://www.africanews.com/2026/12/01/sudans-security-forces-disperse-cost-of-living-protests-in-port-sudan/</link><description>Residents set fire to car tyres, blocking major roads for several hours, angry over soaring bread and fuel prices and worsening living conditions.</description><pubDate>Tue, 01 Dec 2026 07:33:09 +0000</pubDate><author>editorial (Rédaction Africanews)</author><guid>http://www.africanews.com/2026/12/01/sudans-security-forces-disperse-cost-of-living-protests-in-port-sudan/</guid><enclosure url="http://images.euronews.com/articles/stories/10/01/48/32/640x360_cmsv2_c5d2e066-223f-5a2d-ad52-7de37381c5b9-10014832.jpg?1796104412" type="image/jpeg" length="26791"/><enclosure url="http://video.euronews.com/mp4/ED/62/63/66/09/ED_PYR_6263669_20261201072848.mp4" type="video/mp4" length="15979129"/></item>
+<item><title>Iran calls seized Starlink equipment 'legitimate spoils' of war</title><link>http://www.africanews.com/2026/12/01/iran-calls-seized-starlink-equipment-legitimate-spoils-of-war/</link><description>Tehran did not confirm or deny reports in US media that it has used the internet service in drone operations against US bases in the region.</description><pubDate>Tue, 01 Dec 2026 07:12:12 +0000</pubDate><author>editorial (Rédaction Africanews)</author><guid>http://www.africanews.com/2026/12/01/iran-calls-seized-starlink-equipment-legitimate-spoils-of-war/</guid><enclosure url="http://images.euronews.com/articles/stories/10/01/45/78/640x360_cmsv2_507ca682-6723-5453-bef1-57bbd2d95f39-10014578.jpg?1796059899" type="image/jpeg" length="27524"/><enclosure url="http://video.euronews.com/mp4/ED/62/61/31/09/ED_PYR_6261319_20261201063516.mp4" type="video/mp4" length="13473737"/></item>
+<item><title>Tiny 'hotels' offer bees a place to live in South Africa</title><link>http://www.africanews.com/2026/11/29/tiny-hotels-offer-bees-a-place-to-live-in-south-africa/</link><description>The project brings together hundreds of volunteers across Johannesburg and Cape Town, each monitoring a wooden bee hotel and submitting regular photographs of its occupants.</description><pubDate>Sun, 29 Nov 2026 10:33:38 +0000</pubDate><author>editorial (Rédaction Africanews)</author><guid>http://www.africanews.com/2026/11/29/tiny-hotels-offer-bees-a-place-to-live-in-south-africa/</guid><enclosure url="http://images.euronews.com/articles/stories/10/01/24/49/640x360_cmsv2_03333c39-db16-5a3e-87fd-da4c64f2482a-10012449.jpg?1795864688" type="image/jpeg" length="23562"/></item>
+<item>
+		<title>Chapo Isidro’s Latest Arrest and How He Walked Free 4 Times &#124; The InSight Take</title>
+		<link>https://insightcrime.org/news/chapo-isidro-arrest-mexico-insight-take/</link>
+		
+		<dc:creator><![CDATA[Deborah Bonello]]></dc:creator>
+		<pubDate>Mon, 23 Nov 2026 23:30:15 +0000</pubDate>
+				<category><![CDATA[News]]></category>
+		<category><![CDATA[InSight Take]]></category>
+		<category><![CDATA[Mexico]]></category>
+		<category><![CDATA[Security Policy]]></category>
+		<category><![CDATA[Sinaloa Cartel]]></category>
+		<guid isPermaLink="false">https://insightcrime.org/?p=357114</guid>
+
+					<description><![CDATA[<p><a href="https://insightcrime.org/news/chapo-isidro-arrest-mexico-insight-take/">Chapo Isidro’s Latest Arrest and How He Walked Free 4 Times | The InSight Take</a></p>
+<figure><img width="1024" height="576" src="https://i0.wp.com/insightcrime.org/wp-content/uploads/2026/11/InSight-Take-Cover-Chapo-Isidro-has-been-arrested-2026-11-23.jpg?fit=1024%2C576&amp;quality=100&amp;ssl=1" class="attachment-rss-image-size size-rss-image-size wp-post-image" alt="The arrest of Chapo Isidro The InSight Take" decoding="async" loading="lazy" srcset="https://i0.wp.com/insightcrime.org/wp-content/uploads/2026]]></description>
+										<content:encoded><![CDATA[rem), (max-width: 53rem) calc(8 * (100vw / 12)), (min-width: 53rem) calc(6 * (100vw / 12)), 100vw" /></figure>
+<div class="wp-block-columns is-layout-flex wp-container-core-columns-is-layout-8f761849 wp-block-columns-is-layout-flex">
+<div class="wp-block-column is-layout-flow wp-block-column-is-layout-flow" style="flex-basis:60%">
+<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube wp-embed-aspect-16-9 wp-has-aspect-ratio"><div class="wp-block-embed__wrapper">
+<iframe loading="lazy" title="What Chapo Isidro’s arrest means for Mexico | The InSight Take" width="780" height="439" src="https://www.youtube.com/embed/dJcsxCq5R9w?feature=oembed" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div></figure>
+
+
+
+<p class="wp-block-paragraph">Mexico’s army and National Guard captured Fausto Isidro Meza Flores, alias “Chapo Isidro,” in Guasave, northern Sinaloa, on November 20. He was one of the FBI’s Ten Most Wanted and had been under US indictment since 2012, with a $5 million reward on his head.</p>
+
+
+
+<p class="wp-block-paragraph">Authorities confirmed this week that he was detained four times between 2011 and 2015 on organized crime, drugs, and weapons charges, and releas]]></content:encoded>
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">357114</post-id>
+		<media:content url="https://www.youtube.com/embed/dJcsxCq5R9w" duration="1127">
+			<media:player url="https://www.youtube.com/embed/dJcsxCq5R9w" />
+			<media:title type="html">What Chapo Isidro’s arrest means for Mexico &#124; The InSight Take</media:title>
+			<media:description type="html">https://youtu.be/dJcsxCq5R9w Mexico’s army and National Guard captured Fausto Isidro Meza Flores, alias “Chapo Isidro,” in Guasave, northern Sinaloa, on November 20. He was one of the FBI’s Ten Most Wanted and had been under US indictment since 2012, with a $5 million reward on his head. Authorities</media:description>
+			<media:thumbnail url="https://insightcrime.org/wp-content/uploads/2026/11/djcsxcq5r9w.jpg" />
+			<media:keywords>InSight Take,Mexico,Security Policy,Sinaloa Cartel,Chapo Isidro has been arrested</media:keywords>
+		</media:content>
+		<dc:creator><![CDATA[Victoria Dittmar]]></dc:creator>
+	</item>
+<item>
+		<title>Different faiths unite around  Church in NE Syria</title>
+		<link>https://npasyria.com/en/144202/</link>
+		
+		<dc:creator><![CDATA[semav1]]></dc:creator>
+		<pubDate>Mon, 30 Nov 2026 17:42:24 +0000</pubDate>
+				<category><![CDATA[FEATURE]]></category>
+		<category><![CDATA[HOME]]></category>
+		<guid isPermaLink="false">https://npasyria.com/en/?p=144202</guid>
+
+					<description><![CDATA[<div style="margin-bottom:20px;"><img width="1130" height="580" src="https://npasyria.com/en/wp-content/uploads/2026/11/01-40-1130x580-1.jpg" class="attachment-post-thumbnail size-post-thumbnail wp-post-image" alt="St. George’s Church in Qamishli countryside" decoding="async" loading="lazy" srcset="https://npasyria.com/en/wp-content/uploads/2026/11/01-40-1130x580-1.jpg 1130w, https://npasyria.com/en/wp-content/uploads/2026/11/01-40-1130x580-1-300x154.jpg 300w, https://npasyria.com/en/wp-content/uploads/2026/11/01-40-1130x580-1-1024x526.jpg 1024w, https://npasyria.com/en/wp-content/uploads/2026/11/01-40-1130x580-1-768x394.jpg 768w" sizes="auto, (max-width: 1130px) 100vw, 1130px" /></div>
+<p>QAMISHLI, Syria (North Press)-In Drejik village, in the Tirbespi countryside of Qamishli, St. George’s Church is more than a place of worship. It is a reminder of a shared history among Muslim Kurds, Yazidis, Syriacs and Armenians, who helped build it and have maintained bonds of friendship and coexistence over generations. According to George Yaacoub [&#8230;]</p>
+<p>The post <a href="https://npasyria.com/en/144202/">Different faiths unite around  Church in NE Syria</a> appeared first on <a href="https://npasyria.com/en">North press agency</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[ different communities came together to build it and have continued to share a place they hold dear. Over the years, the church has remained part of a village where differences have not stood in the way of living together.</p>
+
+
+
+<h2 class="wp-block-heading"><strong>Reporting by Bahaa Mahmoud /editing by Atoun Jan</strong></h2>
+
+
+
+<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube wp-embed-aspect-16-9 wp-has-aspect-ratio"><div class="wp-block-embed__wrapper">
+<iframe loading="lazy" title="Different faiths unite around  Church in NE Syria" width="1170" height="658" src="https://www.youtube.com/embed/MT8-vOx0HDo?wmode=transparent&amp;rel=0&amp;feature=oembed" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div></figure>
+<p>The post <a href="https://npasyria.com/en/144202/">Different faiths unite around  Church in NE Syria</a> appeared first on <a href="https://npasyria.com/en">North press agency</a>.</p>
+]]></content:encoded>
+					
+		
+		
+			</item>
+<item>
+      <title><![CDATA[‘I wasn’t a faithful husband.’ Belarusian opposition figure Siarhei Tsikhanouski opens up about his marriage, life in the U.S., and disappointment with Belarusians in exile.]]></title>
+      <link>https://meduza.io/en/feature/2026/12/01/i-wasn-t-a-faithful-husband-belarusian-opposition-figure-siarhei-tsikhanouski-opens-up-about-his-marriage-life-in-the-u-s-and-disappointment-with-belarusians-in-exile</link>
+      <guid>https://meduza.io/en/feature/2026/12/01/i-wasn-t-a-faithful-husband-belarusian-opposition-figure-siarhei-tsikhanouski-opens-up-about-his-marriage-life-in-the-u-s-and-disappointment-with-belarusians-in-exile</guid>
+      <enclosure url="https://meduza.io/image/attachments/images/013/028/825/small/lhbZHRjIsQ-WxgQkpXblRw" length="0" type="image/png"/>
+      <description><![CDATA[<p>Siarhei Tsikhanouski was one of Alexander Lukashenko’s rivals during Belarus’s 2020 presidential campaign and is the husband of Belarusian opposition leader Sviatlana Tsikhanouskaya. He has now given an interview to journalist Irina Shikhman for her YouTube channel “A Pogovorit?” (“Shall We Talk?”). Over three and a half hours, he answered questions on topics including his relationship with his wife and their falling-out after his release from prison. Meduza summarizes several of the main topics Tsikhanouski covered.<p>]]></description>
+      <content:encoded><![CDATA[<figure><img src="https://meduza.io/image/attachments/images/013/028/825/small/lhbZHRjIsQ-WxgQkpXblRw"><figcaption></figcaption></figure>
+  <p>Siarhei Tsikhanouski was one of Alexander Lukashenko’s rivals during Belarus’s 2020 presidential campaign and is the husband of Belarusian opposition leader Sviatlana Tsikhanouskaya. He has now given an <a href="https://www.youtube.com/watch?v=b6E8wtnOka8" rel="noopener" target="_blank">interview</a> to journalist Irina Shikhman for her YouTube channel “A Pogovorit?” (“Shall We Talk?”). Over three and a half hours, he answered questions on topics including his relationship with his wife and their falling-out after his release from prison. Meduza summarizes several of the main topics Tsikhanouski covered.</p>
+  <h3>On Sviatlana Tsikhanouskaya</h3>
+  <p>Tsikhanouski recalls how his wife reacted when he first <a href="https://meduza.io/f]]></content:encoded>
+      <pubDate>Tue, 01 Dec 2026 04:24:02 +0300</pubDate>
+    </item>
+<item>
+		<title>Civilians will soon be able to purchase surplus M14 rifles</title>
+		<link>https://www.militarytimes.com/industry/techwatch/2026/11/30/civilians-will-soon-be-able-to-purchase-surplus-m14-rifles/</link>
+		
+		<dc:creator><![CDATA[Daniel Terrill]]></dc:creator>
+		<pubDate>Mon, 30 Nov 2026 18:19:18 +0000</pubDate>
+				<category><![CDATA[Industry]]></category>
+		<category><![CDATA[Military History]]></category>
+		<category><![CDATA[MilTech]]></category>
+		<category><![CDATA[News]]></category>
+		<category><![CDATA[Veterans]]></category>
+		<category><![CDATA[civilian marksmanship program]]></category>
+		<category><![CDATA[m14]]></category>
+		<category><![CDATA[surplus rifle]]></category>
+		<guid isPermaLink="false">https://one.sightlinemg.com/militarytimes/?p=171034</guid>
+
+					<description><![CDATA[The Civilian Marksmanship Program said it should have about 27,000 rifles ready for sale early next year. ]]></description>
+		
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">171034</post-id><media:thumbnail url="https://one.sightlinemg.com/wp-content/uploads/2026/11/M14-rifle-1.jpg" width="1080" height="445" type="image/jpeg" />
+<media:content medium="image" url="https://one.sightlinemg.com/wp-content/uploads/2026/11/M14-rifle-1.jpg" width="1080" height="445" type="image/jpeg" />
+<news:push>0</news:push>
+<content:encoded><![CDATA[
+<p class="wp-block-paragraph">The Civilian Marksmanship Program, a federally chartered nonprofit created to promote firearm training, expects to begin selling surplus <a href="https://www.militarytimes.com/off-duty/2019/03/04/this-was-americas-last-standard-issue-battle-rifle/">M14 rifles</a> to civilians early next year.</p>
+
+
+
+<p class="wp-block-paragraph">In a <a href="https://www.youtube.com/watch?v=Cqe-gmrW5wY">video announcement</a> posted on Nov. 16, Fabian Lobera, CMP’s chief executive, explained that his team is currently modifying about 27,000 rifles. CMP is slated to receive roughly 100,000-120,000 surplus M14s from the U.S. Army.</p>
+
+
+
+<p class="wp-block-paragraph">The modification process primarily involves permanently converting the military rifles from fully automatic to semiautomatic operation. Each rifle must also pass a function test before it can be offered for sale.</p>
+
+
+
+]]></content:encoded>
+	</item>
+</channel></rss>

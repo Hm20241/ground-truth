@@ -1,4 +1,4 @@
-"""Live wire: worldwide news headlines placed by country. v1.1, 2026-11-20 (Ground Truth 1.5.0; v1.0 in 0.12.0).
+"""Live wire: worldwide news headlines placed by country. v1.2, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0). 1.2 adds `media` (video attachments).
 
 Feed `wire` (called every 300 s). Each source has its own cadence, kept in <GT_DATA>/cache/wire_state.json, so one
 call fetches only the sources that are due (a cold start fetches them all):
@@ -65,7 +65,7 @@ import zlib
 
 from . import geo, mymaps, placer
 
-VERSION = "1.1"
+VERSION = "1.2"
 LICENCE = ("Headlines and links only, each the property of its publisher; BBC feeds are for personal non-commercial "
            "use; Google News results under Google's terms. Non-commercial, never for the trading agent, not for the "
            "public mirror.")
@@ -395,9 +395,117 @@ def _text(el):
     return "".join(el.itertext())
 
 
+# ---------------- video attachments (1.11.0) ----------------
+# An item that has a video carries `media`: [{type:"video", kind:"file"|"youtube"|"link", url, id?, mime?, title?}],
+# at most MEDIA_MAX, de-duplicated, http(s) URLs only. Only URLs already inside the feed we fetched are recorded: no
+# video byte and no extra request is made here (the page fetches nothing until the reader clicks). Found in:
+# <enclosure type="video/*">, <media:content medium="video" | type="video/*">, <media:player>, <yt:videoId>,
+# Atom <link rel="enclosure" type="video/*">, and in the story HTML: <iframe>/<embed> to YouTube, <video src>,
+# <source src> of a video, and <a href> to YouTube (watch, embed, shorts, live, youtu.be) or to a direct video file.
+# Items without a video have no `media` key at all.
+MEDIA_MAX = 3
+_YT_URL = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\"'<>\s]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"
+                     r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", re.I)
+_V_EXT = re.compile(r"\.(?:mp4|m4v|webm|mov|ogv|m3u8)$", re.I)
+_V_MIME = re.compile(r"^(?:video/[\w.+-]+|application/(?:vnd\.apple\.mpegurl|x-mpegurl))$", re.I)
+_ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_HTML_MEDIA_TAG = re.compile(r"<(iframe|embed|video|source|a)\b([^>]*)>", re.I)
+
+
+def media_url(u):
+    """An http(s) URL fit to record, or "" (protocol-relative gets https; anything else is dropped)."""
+    u = html.unescape(str(u or "")).strip()
+    if u.startswith("//"):
+        u = "https:" + u
+    return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) and len(u) <= 2048 else ""
+
+
+def media_entry(url, mime=None, title=None, declared=False):
+    """One candidate -> a media entry, or None. A YouTube link becomes kind 'youtube'; a direct video file (by
+    file extension, a video/* mime, or `declared` by the feed as video) kind 'file'; anything else None."""
+    url = media_url(url)
+    if not url:
+        return None
+    m = _YT_URL.search(url)
+    mime = (mime or "").split(";")[0].strip().lower()
+    if m:
+        e = {"type": "video", "kind": "youtube", "id": m.group(1), "url": "https://www.youtube.com/watch?v=" + m.group(1)}
+    else:
+        if not (declared or _V_MIME.match(mime) or _V_EXT.search(urllib.parse.urlsplit(url).path)):
+            return None
+        e = {"type": "video", "kind": "file", "url": url}
+        if _V_MIME.match(mime):
+            e["mime"] = mime
+    t = clean(title) if title else ""
+    if t:
+        e["title"] = cut(t, 120)
+    return e
+
+
+def media_from_attrs(url, mime=None, medium=None):
+    """An <enclosure> / <media:content> / <media:player> / Atom enclosure link -> a media entry or None. A video/*
+    mime or medium="video" counts even without a file extension; an image or audio never does."""
+    mime = (mime or "").split(";")[0].strip().lower()
+    medium = (medium or "").lower()
+    if mime.startswith(("image/", "audio/")) or medium in ("image", "audio", "document"):
+        return None
+    return media_entry(url, mime, declared=bool(_V_MIME.match(mime)) or medium == "video")
+
+
+def merge_media(*lists, limit=MEDIA_MAX):
+    """Media lists -> one list: invalid entries dropped, de-duplicated (same YouTube id or URL), at most `limit`."""
+    out, seen = [], set()
+    for lst in lists:
+        for e in lst or ():
+            if not isinstance(e, dict) or e.get("type") != "video" or not media_url(e.get("url")):
+                continue
+            k = e.get("id") if e.get("kind") == "youtube" else e["url"]
+            if not k or k in seen:
+                continue
+            seen.add(k)
+            out.append(e)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def media_from_html(h):
+    """Story HTML (description / content:encoded / Atom content, escaped or not) -> media entries (embeds first, then links, each in document order)."""
+    h = h or ""
+    if "<" not in h and "&lt;" in h:
+        h = html.unescape(h)
+    out, links = [], []  # embedded players first, then plain links (a cited video is weaker than an embedded one)
+    for m in _HTML_MEDIA_TAG.finditer(h):
+        tag = m.group(1).lower()
+        a = {k.lower(): html.unescape(v1 or v2) for k, v1, v2 in _ATTR.findall(m.group(2))}
+        src = a.get("href") if tag == "a" else a.get("src")
+        if tag in ("iframe", "embed"):
+            e = media_entry(src, title=a.get("title")) if _YT_URL.search(src or "") else None
+        elif tag == "video":
+            e = media_entry(src, a.get("type"), declared=True)
+        elif tag == "source":  # a video's <source>; a <picture> source is an image
+            ty = (a.get("type") or "").split(";")[0].strip()
+            e = media_entry(src, ty) if _V_MIME.match(ty) or _V_EXT.search(urllib.parse.urlsplit(src or "").path) else None
+        else:
+            e = media_entry(src)
+        if e:
+            (links if tag == "a" else out).append(e)
+    return out + links
+
+
 def _entry(el):
-    """One <item>/<entry> -> {title, url, t, summary, publisher} (raw text, not yet cleaned)."""
+    """One <item>/<entry> -> {title, url, t, summary, publisher, media} (raw text, not yet cleaned). `media` is the
+    list of video entries the feed names in its own tags plus those in the story HTML (see above)."""
     f = {}
+    tagged = []
+    for c in el.iter():
+        n = _local(c.tag)
+        if n in ("enclosure", "content", "player") and c.get("url"):
+            tagged.append(media_from_attrs(c.get("url"), c.get("type"), c.get("medium")))
+        elif n == "link" and c.get("rel") == "enclosure" and c.get("href"):
+            tagged.append(media_from_attrs(c.get("href"), c.get("type")))
+        elif n == "videoId" and re.fullmatch(r"[A-Za-z0-9_-]{11}", (c.text or "").strip()):
+            tagged.append(media_entry("https://www.youtube.com/watch?v=" + c.text.strip()))
     for c in el:
         n = _local(c.tag)
         if n == "link":
@@ -415,8 +523,10 @@ def _entry(el):
         el.get("{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about")
     when = f.get("pubDate") or f.get("date") or f.get("published") or f.get("updated")
     summ = f.get("description") or f.get("summary") or f.get("encoded") or f.get("content") or ""
+    media = merge_media(tagged, media_from_html(" ".join(f.get(k) or "" for k in ("description", "summary", "encoded",
+                                                                                   "content"))))
     return {"title": f.get("title") or "", "url": link or "", "t": parse_time(when), "summary": summ,
-            "publisher": f.get("publisher")}
+            "publisher": f.get("publisher"), "media": media}
 
 
 def parse_feed(body):
@@ -489,6 +599,9 @@ def make_item(src, raw, now, kind="wire"):
           "summary": summary, "also_in": [], "kind": kind}
     if _is_gnews(slug):
         it["via"] = "Google News"
+    media = merge_media(raw.get("media"))  # 1.11.0: videos the feed carries for this story; absent when none
+    if media:
+        it["media"] = media
     return it
 
 
@@ -565,6 +678,9 @@ def _story(group):
             if s != rep["source"] and s not in others:
                 others.append(s)
     rep["also_in"] = others
+    media = merge_media(*(x.get("media") for x in group))  # a video carried by any outlet's copy of the story
+    if media:
+        rep["media"] = media
     if not rep.get("countries"):
         donor = next((x for x in group[1:] if x.get("countries") and x.get("placed") == "text"), None) or \
             next((x for x in group[1:] if x.get("countries")), None)

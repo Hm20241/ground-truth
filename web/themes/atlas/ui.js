@@ -53,8 +53,10 @@
   // ---------- small builders ----------
   const toneCol = (t) => (t === "red" ? "var(--red)" : t === "amber" ? "var(--amber)" : t === "blue" ? "var(--blue)" : "");
   const disc = (e) => (e.c ? `<span class="disc" style="--c:${e.c}">${ico(e.glyph)}</span>` : `<span class="disc plain"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${ico(e.glyph || "dot")}</span>`);
-  const metaOf = (e) => (e.group === "pins" ? [e.label, e.place, A.whenShort(e)] : [e.src || e.kind, e.place, A.whenShort(e)]).filter(Boolean).map(esc).join(" · ");
-  const row = (e) => `<li><button type="button" class="row${S.sel && S.sel.id === e.id ? " on" : ""}" data-act="sel" data-id="${esc(e.id)}">${disc(e)}<span class="r-main"><span class="r-title">${esc(e.title)}</span><span class="r-meta">${metaOf(e)}</span></span></button></li>`;
+  const metaOf = (e, wall) => (e.group === "pins" ? [e.label, e.place, A.whenShort(e)] : [e.src || e.kind, e.place, A.whenShort(e)]).filter(Boolean).map(esc).join(" · ") + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
+  // 1.11.0: the player sits beside the row button, never inside it (a button cannot hold a button)
+  const vid = (e, compact) => (A.hasVideo(e) ? `<div class="r-media">${window.GTMedia.html(e, compact ? { compact: true } : null)}</div>` : "");
+  const row = (e) => `<li><button type="button" class="row${S.sel && S.sel.id === e.id ? " on" : ""}" data-act="sel" data-id="${esc(e.id)}">${disc(e)}<span class="r-main"><span class="r-title">${esc(e.title)}</span><span class="r-meta">${metaOf(e)}</span></span></button>${vid(e, true)}</li>`;
   const chip = (act, v, label, on) => `<button type="button" class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on ? "true" : "false"}">${esc(label)}</button>`;
   const openClassic = `<button type="button" class="link" data-act="classic">Open Classic${ico("right")}</button>`;
   const NA = "Not on this copy.";
@@ -137,13 +139,14 @@
     return `<ol class="rows">${h}</ol>` + (list.length > limit ? `<div style="margin-top:12px"><button type="button" class="btn" data-act="morerows">Show ${Math.min(60, list.length - limit)} more</button></div>` : "");
   }
   function viewFeed() {
-    const list = A.feed(), topic = A.TOPICS.find((t) => t.k === S.topic), nActive = (S.region !== "all") + (S.hours ? 1 : 0) + (S.topic === "all" && (S.groups.size !== A.DEFAULT_GROUPS.length || A.DEFAULT_GROUPS.some((g) => !S.groups.has(g))) ? 1 : 0);
+    const list = A.feed(), topic = A.TOPICS.find((t) => t.k === S.topic), nActive = (S.region !== "all") + (S.hours ? 1 : 0) + (S.video ? 1 : 0) + (S.topic === "all" && (S.groups.size !== A.DEFAULT_GROUPS.length || A.DEFAULT_GROUPS.some((g) => !S.groups.has(g))) ? 1 : 0);
     let h = `<div class="view-top"><h2 class="view-h">Feed<small>${nf(list.length)} entr${list.length === 1 ? "y" : "ies"}, newest first</small></h2>
       <button type="button" class="btn" data-act="filter" aria-expanded="${UI.filterOpen}" aria-controls="filterbox">${ico("filter")}Filter${nActive ? `<span class="badge">${nActive}</span>` : ""}</button></div>`;
     if (S.topic !== "all") h += `<div class="topicnote">${ico(topic.icon)}<span>Showing the <b>${esc(topic.name)}</b> topic, the same as the map.</span><button type="button" data-act="topic" data-v="all">Show all</button></div>`;
     if (UI.filterOpen) {
       h += `<div class="filter" id="filterbox"><h3>Region</h3><div class="chips">${chip("region", "all", "Everywhere", S.region === "all")}${Object.entries(A.REGIONS).map(([k, v]) => chip("region", k, v[0], S.region === k)).join("")}</div>
         <h3>Time</h3><div class="chips">${[[0, "Any time"], [6, "Last 6 hours"], [24, "Last 24 hours"], [72, "Last 3 days"]].map(([v, l]) => chip("hours", v, l, S.hours === v)).join("")}</div>
+        <h3>Media</h3><div class="chips">${chip("video", "1", "Has video", S.video)}</div>
         <h3>Sources${S.topic !== "all" ? " (follow the topic while one is picked)" : ""}</h3><div class="chips">${Object.entries(A.GROUPS).filter(([k]) => A.groupOn(k)).map(([k, l]) => `<button type="button" class="chip" data-act="group" data-v="${k}" aria-pressed="${S.topic === "all" ? S.groups.has(k) : false}"${S.topic !== "all" ? " disabled" : ""}>${esc(l)}</button>`).join("")}</div>
         ${Object.keys(A.GROUPS).some((k) => !A.groupOn(k)) ? `<p class="muted small" style="margin-top:10px">Left out: ${esc(Object.entries(A.GROUPS).filter(([k]) => !A.groupOn(k)).map(([, l]) => l).join(", "))}. ${NA}</p>` : ""}
         <p class="muted small" style="margin-top:10px">The time filter also applies to the pins on the map.</p></div>`;
@@ -315,6 +318,7 @@
       ${c.summary ? `<p class="d-sum">${esc(String(c.summary).slice(0, 700))}${String(c.summary).length > 700 ? "…" : ""}</p>` : ""}
       ${(c.facts || []).length ? `<dl class="d-facts">${c.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${!c.ll && ll ? `<p class="d-note">Placed by country from its text, not at an exact spot: the dashed ring marks ${esc(A.ccName(c.cc))}.</p>` : !ll ? `<p class="d-note">${c.cc && !A.has("news_geo") ? "The place is not known on this copy, so the map does not move." : "This entry names no place, so the map does not move."}</p>` : ""}
+      ${A.hasVideo(c) ? window.GTMedia.html(c) : ""}
       ${c.note ? `<p class="d-note">${esc(c.note)}</p>` : ""}
       <div class="d-acts">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.urlLabel || "Open the source")}${ico("out")}</a>` : ""}
         ${ll ? `<button type="button" class="btn" data-act="showmap">${ico("pin")}Show on the map</button>` : ""}${c.region && !c.front ? `<button type="button" class="btn" data-act="page" data-v="region:${esc(c.region)}">${esc(A.regionName(c.region))}</button>` : ""}${c.classic ? `<button type="button" class="btn" data-act="classic">Open Classic</button>` : ""}</div>`;
@@ -354,7 +358,8 @@
     else if (S.dest === "feed") h = viewFeed();
     else if (S.dest === "topics") h = S.page ? viewTopic(S.page) : viewTopics();
     else h = S.page === "analyst" ? viewAnalyst() : S.page === "sources" ? viewSources() : viewMore();
-    if (pv) pvMount(pv); else body.innerHTML = h;
+    // 1.11.0: a video that is playing is not torn down by a data refresh of the same screen
+    if (pv) pvMount(pv); else if (!(key === lastKey && body.querySelector(".gtm-frame"))) body.innerHTML = h;
     body.scrollTop = key === lastKey ? top : 0; lastKey = key;
     if (fk) { const [a, v] = fk.split("|"); const el = [...body.querySelectorAll(`[data-act="${a}"]`)].find((x) => (x.dataset.id || x.dataset.v || "") === v); if (el) el.focus({ preventScroll: true }); }
     const fresh = S.lastSeen ? A.feed({ topic: "all", noFilter: true }).filter((e) => e.ts > S.lastSeen).length : 0;
@@ -394,6 +399,7 @@
     else if (act === "regionfeed") { S.region = v; S.topic = "all"; A.emit("view"); UI.filterOpen = true; pageStack.length = 0; go("feed", null); }
     else if (act === "filter") { UI.filterOpen = !UI.filterOpen; render(); }
     else if (act === "region") { S.region = v; UI.limit = 60; if (v !== "all") A.region(v); render(); }
+    else if (act === "video") { S.video = !S.video; UI.limit = 60; A.emit("view"); render(); }
     else if (act === "hours") { S.hours = +v; UI.limit = 60; A.emit("view"); render(); }
     else if (act === "group") { if (S.groups.has(v)) S.groups.delete(v); else { S.groups.add(v); A.need({ air: A.TOPIC_NEEDS.air, outages: ["power", "cellular", "websites", "cloud", "outages", "outages_geo"], cyber: ["cyber"], hazards: ["quakes", "hazards"] }[v]); } UI.limit = 60; render(); }
     else if (act === "morerows") { UI.limit += 60; render(); }
@@ -446,7 +452,7 @@
   const tickerList = () => S.entries.filter((e) => !e.dateOnly && (S.topic === "all" ? e.group === "pins" || e.group === "wire" || e.group === "telegram" : e.topics.includes(S.topic))).slice(0, TK_N);
   const tkTag = (e) => (e.group === "pins" ? "Map pin" : e.src || e.kind);
   function renderTicker() {
-    const list = tickerList(), still = A.REDUCED, key = UI.mode + "|" + still + "|" + list.map((e) => e.id).join();
+    const list = tickerList(), still = A.REDUCED, key = UI.mode + "|" + still + "|" + list.map((e) => e.id + (A.hasVideo(e) ? "v" : "")).join();
     tk.classList.toggle("paused", tkPaused); tk.classList.toggle("still", still); tk.inert = UI.mode === "wall";
     const pb = $("tkpause"); pb.hidden = still || !list.length; pb.innerHTML = ico(tkPaused ? "play" : "pause"); pb.setAttribute("aria-pressed", String(tkPaused)); pb.setAttribute("aria-label", tkPaused ? "Start the ticker" : "Pause the ticker");
     if (key === tkKey) { tkTrack.querySelectorAll(".tk-item").forEach((b) => { const e = S.byId.get(b.dataset.id), w = b.querySelector(".tk-when"); if (e && w) w.textContent = A.ago(e.ts); }); return; }
@@ -454,7 +460,7 @@
     if (!list.length) { tkTrack.innerHTML = `<span class="tk-quiet">${S.loaded.has("events") || S.failed.has("events") ? "No timed entries right now." : "Loading…"}</span>`; tkTrack.style.animation = "none"; tkHalf = 0; return; }
     // where the strip was, in pixels, so new data does not send it back to the start
     const an = tkTrack.getAnimations ? tkTrack.getAnimations()[0] : null, was = an && tkHalf && tkDur ? (((an.currentTime || 0) % tkDur) / tkDur) * tkHalf : 0;
-    const group = (copy) => `<div class="tk-group"${copy ? ' aria-hidden="true"' : ""}>${list.map((e) => `<button type="button" class="tk-item" data-act="sel" data-id="${esc(e.id)}"${copy ? ' tabindex="-1"' : ""}><span class="tk-when">${esc(A.ago(e.ts))}</span><span class="tk-tag"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${esc(tkTag(e))}</span><span class="tk-title">${esc(e.title)}</span></button>`).join("")}</div>`;
+    const group = (copy) => `<div class="tk-group"${copy ? ' aria-hidden="true"' : ""}>${list.map((e) => `<button type="button" class="tk-item" data-act="sel" data-id="${esc(e.id)}"${copy ? ' tabindex="-1"' : ""}><span class="tk-when">${esc(A.ago(e.ts))}</span><span class="tk-tag"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${esc(tkTag(e))}</span>${A.hasVideo(e) ? '<span class="tk-vid">▶<span class="vh"> video</span></span>' : ""}<span class="tk-title">${esc(e.title)}</span></button>`).join("")}</div>`;
     tkTrack.style.animation = ""; tkTrack.innerHTML = group(false) + (still ? "" : group(true));
     if (still) { tkHalf = 0; return; }
     tkHalf = tkTrack.firstElementChild.offsetWidth; tkDur = (tkHalf / (UI.mode === "wall" ? 90 : 60)) * 1000;
@@ -481,7 +487,7 @@
     $("wnow").innerHTML = `<div class="w-clock" id="wclock">${wallClock()}</div>` + (p ? tensionHtml(p) + `<h1 class="w-head">${esc(A.zText(p.headline, A.isoMs(p.generated_at)))}</h1><p class="w-bluf">${esc(A.zText(p.bluf, A.isoMs(p.generated_at)))}</p>` : `<p class="w-bluf">${S.failed.has("analysis") ? "The analyst picture is not available right now." : "Loading…"}</p>`) +
       (ar ? `<div class="w-alerts">${[[(s.ukraine || {}).n, "regions in Ukraine under air-raid alert", (s.ukraine || {}).red ? "var(--red)" : "var(--amber)"], [(s.russia || {}).n, "regions in Russia under air-raid alert", "var(--amber)"], [(s.israel || {}).sirens_now, "sirens sounding in Israel", "var(--red)"], [(s.us_embassies || {}).alerts_24h, "US embassy alerts in 24 hours", "var(--amber)"]]
         .map(([n, l, c]) => `<div class="w-alert" style="--c:${n ? c : "var(--text-2)"}"><b>${n == null ? "–" : nf(n)}</b><span>${l}</span></div>`).join("")}</div>` : "");
-    $("wlist").innerHTML = `<h2><span>Newest</span><span>${esc(netWord())}</span></h2>` + (list.length ? list.map((e, i) => `<div class="w-item${i === UI.wallI ? " on" : ""}" data-w="${i}">${disc(e)}<div class="r-main"><div class="r-title">${esc(e.title)}</div><div class="r-meta">${metaOf(e)}</div></div></div>`).join("") : `<p class="w-foot">Loading…</p>`) +
+    $("wlist").innerHTML = `<h2><span>Newest</span><span>${esc(netWord())}</span></h2>` + (list.length ? list.map((e, i) => `<div class="w-item${i === UI.wallI ? " on" : ""}" data-w="${i}">${disc(e)}<div class="r-main"><div class="r-title">${esc(e.title)}</div><div class="r-meta">${metaOf(e, true)}</div></div></div>`).join("") : `<p class="w-foot">Loading…</p>`) +
       (S.fronts[0] ? `<p class="w-foot">Busiest front: ${esc(S.fronts[0].title)}, ${S.fronts[0].n72} pins nearby in 72 hours.</p>` : "");
     // the bottom line takes the room that is left, in whole lines
     const b = $("wnow").querySelector(".w-bluf"); if (b) { b.style.webkitLineClamp = "unset"; const lh = parseFloat(getComputedStyle(b).lineHeight) || 36; b.style.webkitLineClamp = String(Math.max(2, Math.floor(b.clientHeight / lh))); b.style.maxHeight = Math.max(2, Math.floor(b.clientHeight / lh)) * lh + "px"; }

@@ -32,6 +32,17 @@ def read(rel):
 
 CORE, MAP, SEC, TICK = (read("web/themes/dispatch/" + n) for n in ("dispatch.js", "dispatch-map.js", "dispatch-sections.js", "dispatch-ticker.js"))
 
+# ---------- 1.11.0: video ----------
+check("media: p.media" in CORE and "media: i.media" in CORE, "pins, wire and Telegram entries keep their media when entries are built")
+check("window.GTMedia.html(e, o.full ? null : { compact: true })" in CORE and "o.wall" in CORE, "entries draw the player through GTMedia (compact in lists), and the wall list gets none")
+check("▶ Video" in CORE and "▶ video" in CORE, "a video entry is marked with a text label")
+check('data-video="1"' in CORE and 'id="vidchips"' in read("web/dispatch.html") and "S.filter.video" in CORE, "the feed has a Has video filter")
+check("GTMedia.html(p)" in MAP and "compact: true" in MAP, "the map popup and the In view list show the video")
+check("tick-vid" in read("web/themes/dispatch/dispatch-ticker.js") and "GTMedia.html" not in read("web/themes/dispatch/dispatch-ticker.js"), "the ticker has a marker only")
+check("GTMedia.html(i, { compact: true })" in SEC, "the Official section shows a statement's video")
+check("setHtml" in CORE and "G.setHtml($(\"inview\")" in MAP, "a refresh leaves a playing video alone")
+check("media.js" in read("web/dispatch.html"), "the page loads media.js")
+
 # ---------- the feed cache: shorter than the reload, and a feed is asked for again when it is due ----------
 m = re.search(r"const FEED_TTL = (\d+)", CORE)
 check(m is not None and 60000 <= int(m.group(1)) < 180000, "a feed is kept for less than the 3-minute reload, so each reload gets a new copy")

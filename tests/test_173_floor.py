@@ -133,4 +133,17 @@ check(o["et"] == "12:08 AM" and o["etSecs"] == "1:00:09 PM", "times show as am/p
 check(o["utc"] == "05:08Z", "UTC on request")
 check(o["ago"] == ["17 min ago", "2 h 5 min ago", "–"], "time-since wording (%s)" % o["ago"])
 
+# ---------- video (1.11.0): every place an item is drawn shows its video through GTMedia ----------
+HTML = read("web/floor.html")
+check("WF.hasVid = (item)" in MAP and "window.GTMedia.has(item)" in MAP and "window.GTMedia.html(item" in MAP, "map.js reads video through window.GTMedia, guarded for when it is absent")
+check('"Open the source", p)' in MAP and '<p class="vidl">▶ Video</p>${vid(item)}' in MAP, "a map popup shows a '▶ Video' label and the click-to-play block")
+check(all(("media: " + v + ".media, kind: \"" + k + "\"") in PANELS for v, k in (("p", "pin"), ("i", "wire"), ("i", "tg"), ("i", "ukmto"), ("i", "cyber"), ("p", "quake"), ("p", "hazard"), ("i", "official"), ("i", "embassy"))) and "media: i.media, kind: n" in PANELS, "every log-entry maker carries `media` through")
+check("WF.vid(i, true)" in BOARD and '<span class="vidl">▶ Video</span>' in BOARD, "a Log row labels a video '▶ Video' in words and draws the compact player")
+check('data-vid="1"' in BOARD and "▶ Has video" in BOARD and "(!S.vid || WF.hasVid(i))" in BOARD and "d.vid" in BOARD and "vid: false" in CORE, "the Log has a 'Has video' filter chip, shown only when an entry has a video")
+check("tk-v" in BOARD and '▶<span class="sr"> Video</span>' in BOARD, "the ticker shows only a small ▶ text marker (with a screen-reader word), no player")
+check("WF.vid(i, true)" in PANELS and "▶ Video" in PANELS, "panels listing items (Official statements, embassy alerts, newest pin per theatre) show the video or its label")
+check(".le .tx .gtm { position: relative; z-index: 2; }" in CSS, "the player sits above the Log row's whole-row link")
+check(re.search(r"youtube|vimeo", JS + CSS, re.I) is None, "the Floor never names a video host: media.js loads nothing until the click")
+check(HTML.index("media.js") < HTML.index("themes/floor/core.js"), "media.js loads before the Floor's own scripts")
+
 print("test_173_floor: %d checks passed" % ok)

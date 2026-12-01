@@ -58,6 +58,11 @@
               events: null, feeds: {}, status: {}, summary: {}, sel: null, ai: { ov: null, ev: {} }, alerts: null };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // 1.11.0: video attachments. GTMedia (media.js) draws a click-to-play button block for an item that carries `media`
+  // and loads nothing from the video's host until the reader clicks. vid() is "" without media or without media.js.
+  const vid = (o, opts) => { try { return window.GTMedia && o ? window.GTMedia.html(o, opts) : ""; } catch (err) { return ""; } };
+  const hasVid = (o) => { try { return !!(window.GTMedia && o && window.GTMedia.has(o)); } catch (err) { return false; } };
+  const VID_BADGE = '<span class="badge vid" title="This item has a video">▶ Video</span>';
   const api = (p) => fetch("api/" + p, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((j) => (netMark(true, p, j), j), (e) => (netMark(false), Promise.reject(e)));  // 1.4.0: each reply feeds the header's live light
   // --- zone helpers (1.3.0) ---
   // Every time on the page shows in one zone: Eastern (America/New_York: EST, or EDT in summer) by default, UTC on
@@ -545,6 +550,7 @@
       ${aiNote(S.ai.ev[p.id])}
       ${p.platform === "x" && !PUBLIC ? `<div id="xpost"><button id="loadpost">Load post text</button></div>` : ""}
       ${p.description ? `<div class="post">${esc(p.description)}</div>` : ""}
+      ${vid(p)}
       <div class="muted small" style="margin-top:6px">${p.source ? `From ${esc(p.source_label || p.source)}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""} Category auto-assigned.` : "Single-curator report, unverified. Category auto-assigned."}</div></div>`;
     showPopup(lngLat || f.geometry.coordinates, html);
     const b = $("loadpost");
@@ -1167,10 +1173,11 @@
   };
   const STREAMS = [], FEED_STEP = 300, DAY = 86400000;
   let feedLimit = FEED_STEP, feedRows = [], feedTimer = null, feedPins = [];
+  let feedVideo = false;  // 1.11.0: the "Has video" chip: only rows whose item carries a playable video (this visit only)
   const feedOff = new Set((() => { try { return JSON.parse(localStorage.getItem("gt-feed-off") || "[]"); } catch (err) { return []; } })());
   // country -> [theatre, lon, lat, name], from tools/build_theatres.py (the server's own placement rule)
   let TH = { a3: {}, a2: {}, names: {} };
-  fetch("geo/theatres.json?v=1.10.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.11.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
   function country(k) {
     if (!k) return null;
     const s = String(k).trim(), u0 = s.toUpperCase();  // ISO-3, ISO-2, or a name ("Côte d’Ivoire", "Mexico Travel Advisory")
@@ -1263,7 +1270,7 @@
     const place = k ? `${flag(k.a3)}<b class="tk-c">${esc(SHORT[k.a3] || k.name)}</b>` : `${alt[0] ? `<span class="fl" aria-hidden="true">${alt[0]}</span>` : ""}<b class="tk-c">${esc(alt[1])}</b>`;
     return `<button type="button" class="tk-i" data-tk="${n}" data-ts="${ts}"${copy ? ' tabindex="-1"' : ""} style="--c:${cat[1]}"`
       + ` title="${esc(title)}\n${esc(cat[0])} · ${esc(src)} · ${esc(altTime(ts))}\n${r.pin || (r.it && r.it.ll) ? "Click to show it on the map" : "Click to open the source"}">`
-      + `${Date.now() - ts < TICK_NEW ? '<span class="tk-new">NEW</span>' : ""}${place}<span class="tk-h">${esc(title)}</span>`
+      + `${Date.now() - ts < TICK_NEW ? '<span class="tk-new">NEW</span>' : ""}${place}${hasVid(r.pin ? r.pin.properties : r.it) ? '<span class="tk-v" title="Has video">▶</span>' : ""}<span class="tk-h">${esc(title)}</span>`
       + `<span class="tk-ag">${ago(ts)}</span></button>`;
   }
   // all: the Feed's rows before its source chips, as renderFeed builds them (any order).
@@ -1376,7 +1383,7 @@
       if (!shown) {  // a stream without its own popup: a plain one, so "View on map" always opens the item
         const u = linkUrl(i.url);
         showPopup(i.ll, `<div class="pop"><h5>${esc(i.title)}</h5><div class="meta">${esc(i.label || "")} · ${esc(when(i.ts))}</div>`
-          + `${i.text ? `<div class="small">${esc(i.text)}</div>` : ""}${u ? `<div><a href="${esc(u)}" target="_blank" rel="noopener">Open the source ↗</a></div>` : ""}</div>`);
+          + `${i.text ? `<div class="small">${esc(i.text)}</div>` : ""}${vid(i)}${u ? `<div><a href="${esc(u)}" target="_blank" rel="noopener">Open the source ↗</a></div>` : ""}</div>`);
       }
     } else {
       const id = r.pin.properties.id, f = (S.events || { features: [] }).features.find((x) => x.properties.id === id) || r.pin;
@@ -1480,7 +1487,7 @@
     return `<li data-id="${esc(p.id)}" style="--c:${c}">${bar}<div class="t">${esc(p.title)}</div><div class="m">
       ${where ? `<span>${esc(where)}</span>` : ""}<span>${esc(p.handle || "")}</span>${p.source ? `<span class="badge src">${esc(p.source_label || p.source)}</span>` : ""}
       ${p.ts_source === "batch-estimate" ? '<span class="badge est">time est.</span>' : ""}
-      ${p.thermal ? '<span class="badge th">thermal ✓</span>' : ""}${p.ukmto ? '<span class="badge uk">UKMTO nearby</span>' : ""}${sigBadge(S.ai.ev[p.id])}${VM_BTN}</div></li>`;
+      ${hasVid(p) ? VID_BADGE : ""}${p.thermal ? '<span class="badge th">thermal ✓</span>' : ""}${p.ukmto ? '<span class="badge uk">UKMTO nearby</span>' : ""}${sigBadge(S.ai.ev[p.id])}${VM_BTN}</div>${vid(p, { compact: true })}</li>`;
   }
   // 1.5.0: "if a feed item is in another language please translate to english". The server serves Telegram and wire
   // items in English when it holds a translation (Claude, from a job on the Mac); the original is in the tag's tooltip.
@@ -1494,14 +1501,14 @@
     const when = `<span class="time" data-ts="${i.day ? dayAt(i.ts) : i.ts}"${i.day ? ' data-day="1" title="Date only: the day as the source gives it, in its own calendar"' : ` title="${esc(altTime(i.ts) + aheadNote(i.ahead))}"`}>${i.day ? fmtDay(i.ts) : fmtD(i.ts) + " " + fmtT(i.ts)}</span><span class="ag">${i.day ? "date only" : ago(i.ts)}</span>`;
     return `<li class="sx${i.ll ? "" : " nl"}" data-sx="${n}" style="--c:${c}">${titleBar(ks, ["🌐", thName(i.th) || "Global"], cat ? cat[0] : g[0], when)}<div class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div><div class="m">
       ${where ? `<span>${esc(where)}</span>` : ""}
-      <span class="badge src" style="border-color:${(FG[i.group] || FG.map)[1]}">${esc(i.label)}</span>${i.badge ? `<span class="badge">${esc(i.badge)}</span>` : ""}${trTag(i)}${i.ll ? VM_BTN : ""}</div></li>`;
+      <span class="badge src" style="border-color:${(FG[i.group] || FG.map)[1]}">${esc(i.label)}</span>${i.badge ? `<span class="badge">${esc(i.badge)}</span>` : ""}${trTag(i)}${hasVid(i) ? VID_BADGE : ""}${i.ll ? VM_BTN : ""}</div>${vid(i, { compact: true })}</li>`;
   }
-  function renderFeedChips(counts) {
+  function renderFeedChips(counts, nVid) {
     const groups = ["map", ...STREAMS.map((st) => st.group)].filter((g, n, a) => a.indexOf(g) === n);
     $("feedsrc").innerHTML = groups.map((g) => {
       const [name, c] = FG[g] || [g, "#9ca3af"], off = feedOff.has(g);
       return `<button class="chip${off ? " off" : ""}" data-fg="${esc(g)}" aria-pressed="${!off}" title="${off ? "Show" : "Hide"} ${esc(name)} in the Feed"><i style="background:${c}"></i>${esc(name)} <span class="muted">${nf(counts[g] || 0)}</span></button>`;
-    }).join("");
+    }).join("") + (window.GTMedia ? `<button class="chip" data-fv="1" aria-pressed="${feedVideo}" title="${feedVideo ? "Show every item" : "Show only items with a video"}">▶ Has video${feedVideo ? " ✓" : ""} <span class="muted">${nf(nVid || 0)}</span></button>` : "");
   }
   function renderFeed(list) {
     if (list) feedPins = list;
@@ -1510,8 +1517,10 @@
       .concat(streamFiltered().map((i) => ({ it: i, ts: i.day ? dayAt(i.ts) : i.ts, group: i.group })));
     const counts = {};
     all.forEach((r) => { counts[r.group] = (counts[r.group] || 0) + 1; });
-    const rows = all.filter((r) => !feedOff.has(r.group)).sort((a, b) => b.ts - a.ts);
-    renderFeedChips(counts);
+    const rowVid = (r) => hasVid(r.pin ? r.pin.properties : r.it);
+    const nVid = all.filter((r) => !feedOff.has(r.group) && rowVid(r)).length;
+    const rows = all.filter((r) => !feedOff.has(r.group) && (!feedVideo || rowVid(r))).sort((a, b) => b.ts - a.ts);
+    renderFeedChips(counts, nVid);
     feedRows = rows.slice(0, feedLimit);
     const pins = rows.filter((r) => r.pin).length, srcs = new Set(rows.filter((r) => r.it).map((r) => r.it.src)).size;
     $("feedcount").textContent = `${nf(rows.length)} items: ${nf(pins)} map pins + ${nf(rows.length - pins)} from ${srcs} other source${srcs === 1 ? "" : "s"}`
@@ -1521,6 +1530,8 @@
     renderTicker(all);  // 1.5.0: the ticker applies its own SRC sources instead of the chips
   }
   $("feedsrc").addEventListener("click", (e) => {
+    const fv = e.target.closest("[data-fv]");
+    if (fv) { feedVideo = !feedVideo; feedLimit = FEED_STEP; renderFeed(); return; }
     const b = e.target.closest("[data-fg]"); if (!b) return;
     const g = b.dataset.fg;
     if (feedOff.has(g)) feedOff.delete(g); else feedOff.add(g);
@@ -1529,6 +1540,7 @@
   });
   $("feed").addEventListener("click", (e) => {
     if (e.target.closest("#feedmore")) { feedLimit += FEED_STEP; renderFeed(); return; }
+    if (e.target.closest(".gtm")) return;  // 1.11.0: a video button or "Watch on" link is not a row click
     const li = e.target.closest("li"); if (!li) return;
     if (li.dataset.sx != null) {
       if (e.target.closest("a")) return;  // the title opens the source
@@ -1543,11 +1555,11 @@
   stream({ key: "official", group: "official", label: "Official", data: () => S.feeds.official, items: (d) => (d.items || []).map((i) => {
     const dayOnly = String(i.date || "").length <= 10;
     return { id: "off:" + i.url, ts: dayOnly ? dayMs(i.date) : isoMs(i.date), day: dayOnly, title: i.title, url: i.url, label: i.source,
-      th: i.source === "CENTCOM" ? "middle-east" : /ukrain|russia|crimea/i.test(i.title || "") ? "ukraine-russia" : null };
+      th: i.source === "CENTCOM" ? "middle-east" : /ukrain|russia|crimea/i.test(i.title || "") ? "ukraine-russia" : null, media: i.media };
   }) });
   stream({ key: "ukmto", group: "maritime", label: "UKMTO", data: () => S.feeds.ukmto, items: (d) => (d.items || []).map((i) => ({
     id: "ukmto:" + i.num, ts: dayMs(i.date), day: true, title: `UKMTO ${i.num != null ? i.num + " " : ""}${i.type || "report"}${i.where ? ": " + i.where : ""}`,
-    url: i.url, text: i.text, th: "middle-east", ll: Array.isArray(i.coord) ? i.coord : null, zoom: 6 })) });
+    url: i.url, text: i.text, th: "middle-east", ll: Array.isArray(i.coord) ? i.coord : null, zoom: 6, media: i.media })) });
   stream({ key: "embassy", group: "alerts", label: "US embassy", data: () => (S.alerts || {}).embassy, items: (d) => (d.items || []).map((i) => {
     const p = emPost(i.c), cs = i.posts && i.posts.length ? i.posts : [i.c];
     return { id: "em:" + i.id, ts: i.t * 1000, cc: cs, title: i.title, url: httpsUrl(i.url), where: emWhere(i) || ((country(i.c) || {}).name || i.c), badge: emK(i.kind),
@@ -1916,7 +1928,7 @@
         <div class="row"><span><b>${nf(t.count)}</b> events</span><span><b>${nf(t.last_24h)}</b> in 24h</span><span><b>${nf(t.thermal)}</b> thermal ✓</span></div>
         <div class="row">Mostly: ${(t.top_categories || []).map((c) => `${esc((CATS[c.category] || CATS.other)[0])} (${nf(c.n)})`).join(", ")}</div>
         <div class="row">Hotspots: ${(t.hotspots || []).map((h) => `${esc(h.place)} (${nf(h.n)})`).join(", ")}</div>
-        <ul>${(t.headlines || []).map((h) => { const u = linkUrl(h.url); return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h.title)}</a>` : esc(h.title)} <span class="muted small">${esc(when(h.ts))} · ${esc(h.handle || "")}</span></li>`; }).join("")}</ul></div>`).join("");
+        <ul>${(t.headlines || []).map((h) => { const u = linkUrl(h.url); return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h.title)}</a>` : esc(h.title)} <span class="muted small">${esc(when(h.ts))} · ${esc(h.handle || "")}</span>${hasVid(h) ? " " + VID_BADGE : ""}${vid(h, { compact: true })}</li>`; }).join("")}</ul></div>`).join("");
     }).catch((err) => {  // 1.7.3: a failed or malformed reply no longer leaves the tab blank; the next redraw tries again
       if (err instanceof Error) console.error("Brief", err);
       const el = $("tab-brief"); if (el && !el.querySelector(".card")) el.innerHTML = `<div class="card"><h4>Situation picture</h4><div class="muted">The brief did not load. It is tried again at the next refresh.</div></div>`;

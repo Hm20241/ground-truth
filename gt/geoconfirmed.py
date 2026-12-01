@@ -48,6 +48,7 @@ import re
 import urllib.parse
 
 from . import curated as cu
+from . import media_enrich
 
 VERSION = "1.0"
 ATTRIBUTION = "GeoConfirmed (geoconfirmed.org): volunteer geolocations checked against photo and video"
@@ -66,6 +67,7 @@ BASE = "https://geoconfirmed.org"
 EXPORT_URL = BASE + "/api/Map/export/csv"
 CONFLICT_URL = BASE + "/api/Conflict"
 WINDOW_DAYS = 14
+VIDEO_ORIGINS = ("VID", "UAV")   # the export's Origin column: VID video, UAV drone video (PIC picture, SAT satellite)
 STATE_FILE = "geoconfirmed_window.json"
 CONFLICT_FILE = "geoconfirmed_conflicts.json"
 CONFLICT_MAX_AGE = 86400
@@ -248,13 +250,19 @@ def _build(r, cidx, day, now):
               "equipment": cu.clean_text(r.get("Equipment"), 120) or None,
               "geo_url": geo_urls[0].split("?")[0] if geo_urls else None,
               "links": links[:cu.LINKS_MAX] or None, "gc_id": r.get("Id") or None, "link_private": src["link_private"]}
-    return cu.make_feature(ll[0], ll[1], title, ts, src, SOURCE, LABEL, cu.clean_text(r.get("Description"), cu.DESC_MAX),
-                           extras)
+    f = cu.make_feature(ll[0], ll[1], title, ts, src, SOURCE, LABEL, cu.clean_text(r.get("Description"), cu.DESC_MAX),
+                        extras)
+    # 1.11.0: Origin VID (video) / UAV (drone video): every link in Source is a video post. YouTube and direct
+    # files in Geolocation count too. (links above have their query stripped, so use the raw URLs here.)
+    cu.set_media(f, media_enrich.from_urls(urls, video=(r.get("Origin") or "").strip().upper() in VIDEO_ORIGINS,
+                                           own_video_urls=geo_urls))
+    return f
 
 
 # ---------------- the feed ----------------
 
 def poll(now=None, fetch=None):
+    fetch_arg = fetch   # None = the production path (background X lookups allowed)
     now, fetch = cu.utc(now), fetch or _fetch
     today, now_ms = now.date(), int(now.timestamp() * 1000)
     since = today - dt.timedelta(days=WINDOW_DAYS)
@@ -304,7 +312,9 @@ def poll(now=None, fetch=None):
         entries.append({"sid": sid, "first_seen": v["first_seen"], "feature": f})
         keep[sid] = {"first_seen": v["first_seen"], "r": v["r"]}
     cu.assign_ids(entries, SOURCE)
-    feats, dropped["cap"] = cu.cap_features(cu.sort_newest([e["feature"] for e in entries]))
+    feats = cu.sort_newest([e["feature"] for e in entries])
+    cu.attach_x_media(feats, fetch_arg)
+    feats, dropped["cap"] = cu.cap_features(feats)
     src = {"name": "GeoConfirmed export (CSV)", "ok": err is None, "error": err, "newest": cu.newest_iso(feats),
            "n": len(feats), "rows": len(rows), "dropped": dropped}
     try:

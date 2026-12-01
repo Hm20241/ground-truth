@@ -418,3 +418,11 @@ body[data-view="wall"] .tick-t { font-size: 1.4vw; }
 body[data-view="wall"] .tick-i { padding: 0 1.4vw; gap: 0.7vw; }
 body[data-view="wall"] .tick-tag .dot { width: 0.75vw; height: 0.75vw; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* ---------- 1.11.0: video (web/media.js draws the player; nothing from a video host loads until the reader clicks) ---------- */
+.e-vid { font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+.tick-vid { font: 700 14px/1.2 var(--sans); color: var(--ink-2); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.e-body .gtm { margin: 4px 0; }
+.rows .gtm { display: block; }
+body[data-view="wall"] .tick-vid { font-size: 1.15vw; }

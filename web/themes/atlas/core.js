@@ -134,7 +134,7 @@
   const DEFAULT_GROUPS = ["pins", "wire", "telegram", "official", "alerts", "sea"];
 
   // ---------- state ----------
-  const S = { zone: ZONE, dest: "now", page: null, topic: "all", q: "", hours: 0, region: "all", groups: new Set(DEFAULT_GROUPS), sel: null,
+  const S = { zone: ZONE, dest: "now", page: null, topic: "all", q: "", hours: 0, video: false, region: "all", groups: new Set(DEFAULT_GROUPS), sel: null,
     d: {}, entries: [], byId: new Map(), fronts: [], cc: new Map(), reg: new Map(), loaded: new Set(), failed: new Set(), at: {}, tried: {}, net: "loading",
     lastSeen: Number(LS.get("seen", 0)) || 0, opened: Date.now() };
   const subs = {};
@@ -311,16 +311,16 @@
       add({ id: "p" + hash(p.id), ts: p.ts_ms, title: p.title, kind: "Map pin", label: CATS[p.category] || "Event", group: "pins", topics, tone, c: COL[tone], glyph,
         place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, region: p.theatre, ll: f.geometry.coordinates, url: safeUrl(p.url),
         src: p.handle ? "@" + p.handle : "", urlLabel: p.platform === "x" ? "Open the post on X" : "Open the source post", facts, cat: p.category,
-        pinsrc: p.source || "", summary: p.source && p.description ? p.description : "", note: from ? from[1] : "" });
+        pinsrc: p.source || "", media: p.media, summary: p.source && p.description ? p.description : "", note: from ? from[1] : "" });
     });
     [["wire", "News wire", "news"], ["telegram", "Telegram", "send"]].forEach(([name, kind, glyph]) => ((d[name] || {}).items || []).forEach((i) => {
       const t = WIRE_TOPIC[i.category];
       add({ id: name[0] + i.id, ts: i.ts_ms, title: i.title, kind, label: kind, group: name, topics: t ? [t] : [], glyph, src: i.source_label, region: i.theatre,
-        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], url: safeUrl(i.url), summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
+        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], url: safeUrl(i.url), media: i.media, summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
         facts: (i.also_in || []).length ? [["Also reported by", i.also_in.slice(0, 4).map((x) => (typeof x === "string" ? x : x.source_label || x.source || "")).filter(Boolean).join(", ")]] : [] });
     }));
     ((d.official || {}).items || []).forEach((i, n) => add({ id: "o" + hash(i.url || i.title + n), ts: isDay(i.date) ? dayMs(i.date) : isoMs(i.date), dateOnly: isDay(i.date) ? i.date : null,
-      title: i.title, kind: "Official statement", label: "Official statement", group: "official", topics: ["official"], glyph: "officer", src: i.source, url: safeUrl(i.url), urlLabel: "Read the statement" }));
+      title: i.title, kind: "Official statement", label: "Official statement", group: "official", topics: ["official"], glyph: "officer", src: i.source, url: safeUrl(i.url), media: i.media, urlLabel: "Read the statement" }));
     ((d.ukmto || {}).items || []).forEach((i) => add({ id: "u" + i.num, ts: isDay(i.date) ? dayMs(i.date) : isoMs(i.date), dateOnly: isDay(i.date) ? i.date : null,
       title: `${i.type} at sea: ${i.where || "place not given"}`, kind: "Sea incident", label: "Sea incident", group: "sea", topics: ["sea"], glyph: "anchor", src: "UKMTO notice " + i.num,
       place: i.where, ll: i.coord || null, url: safeUrl(i.url), summary: i.text, urlLabel: "Open the UKMTO notice", tone: i.type === "Attack" ? "red" : "blue",
@@ -390,14 +390,17 @@
   }
 
   // ---------- what the feed shows ----------
+  // 1.11.0: an entry carries `media` (video) when its source did; web/media.js (GTMedia) cleans and draws it
+  const hasVideo = (e) => !!(e && window.GTMedia && window.GTMedia.has(e));
   function feed(opts) {
     const o = opts || {}, now = Date.now(), topic = o.topic || S.topic, q = (o.q != null ? o.q : "").trim().toLowerCase();
     return S.entries.filter((e) => (topic === "all" ? (o.allGroups || S.groups.has(e.group)) : e.topics.includes(topic)) &&
       (o.noFilter || ((S.region === "all" || e.region === S.region) && (!S.hours || now - e.ts <= S.hours * 3600e3))) &&
+      (!S.video || o.noFilter || hasVideo(e)) &&
       (!q || (e.title + " " + (e.place || "") + " " + (e.src || "") + " " + e.kind).toLowerCase().includes(q)));
   }
   const setZone = (z) => { ZONE = S.zone = z === "utc" ? "utc" : "et"; LS.set("tz", ZONE); emit("zone"); };
 
   Object.assign(A, { $, esc, nf, LS, REDUCED, S, on, emit, ico, GLYPHS, COL, CATS, REGIONS, regionName, TOPICS, GROUPS, DEFAULT_GROUPS, FRONT_KIND, TOPIC_NEEDS, PIN_SRC, has, hasAny, topicOn, groupOn,
-    fmtT, fmtDate, dayKey, dayLabel, ago, when, whenShort, zText, zoneAbbr, isoMs, setZone, load, need, start, feed, centre, safeUrl, hash, ccName, due, ttl });
+    fmtT, fmtDate, dayKey, dayLabel, ago, when, whenShort, zText, zoneAbbr, isoMs, setZone, load, need, start, feed, hasVideo, centre, safeUrl, hash, ccName, due, ttl });
 })();

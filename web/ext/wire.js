@@ -17,6 +17,9 @@
   const when = (ms) => (ms ? `${fmtD(ms)} ${fmtT(ms)} · ${ago(ms)}` : "–");
   const link = (u) => (/^https?:\/\//i.test(u || "") ? u : null);  // 1.7.3: only http(s) addresses become links
   const aTag = (u, html) => (link(u) ? `<a href="${esc(link(u))}" target="_blank" rel="noopener">${html}</a>` : html);
+  // 1.11.0: video attachments (media.js): "" when the item has none or media.js is absent
+  const vid = (o, opts) => { try { return window.GTMedia && o ? window.GTMedia.html(o, opts) : ""; } catch (err) { return ""; } };
+  const vbadge = (o) => { try { return window.GTMedia && window.GTMedia.has(o) ? ' <span class="badge vid" title="This item has a video">▶ Video</span>' : ""; } catch (err) { return ""; } };
   const thCol = (th) => (THEATRES[th] ? THEATRES[th][1] : "var(--dim)");
 
   GTX.layer({ key: "news", label: "News volume by country (wire + Telegram, 24 h)", feed: "wire", after: "outages",
@@ -48,7 +51,7 @@
     cc: (x.countries || []).length ? x.countries : undefined,
     where: (x.countries || []).slice(0, 3).map((a3) => (GTX.country(a3) || {}).name || a3).join(", "),
     label: x.channel ? "@" + x.channel : x.source_label || x.source, badge: (x.also_in || []).length ? `+${x.also_in.length} more` : "",
-    tr: x.translated ? { from: x.translated.from, orig: x.title_orig || "" } : undefined });
+    tr: x.translated ? { from: x.translated.from, orig: x.title_orig || "" } : undefined, media: x.media });
   GTX.stream({ key: "wire", group: "wire", label: "Wire", data: () => F().wire, items: (d) => (d.items || []).map(toFeed) });
   GTX.stream({ key: "telegram", group: "telegram", label: "Telegram", data: () => F().telegram, items: (d) => (d.items || []).map(toFeed) });
   GTX.onRender(redraw);  // the rail's theatre changed
@@ -62,7 +65,7 @@
     showPopup(lngLat, `<div class="pop"><h5>${esc(p.name)}: news, 24 h</h5>
       <div class="meta">Wire ${nf(p.wire_24h)} stories, Telegram ${nf(p.tg_24h)} posts (48 h: ${nf(p.n48)})</div>
       ${list.map((x) => `<div class="small" style="margin-top:4px">${x.kind === "telegram" ? `<span class="badge">@${esc(x.channel)}</span> ` : ""}${aTag(x.url, esc(x.title))}
-        <span class="muted">${x.kind === "telegram" ? "" : esc(x.source_label || "") + " · "}${x.ts_ms ? fmtT(x.ts_ms) : ""}</span></div>`).join("")}
+        <span class="muted">${x.kind === "telegram" ? "" : esc(x.source_label || "") + " · "}${x.ts_ms ? fmtT(x.ts_ms) : ""}</span>${vbadge(x)}${vid(x, { compact: true })}</div>`).join("")}
       <div style="margin-top:6px"><button class="chip" data-wirecountry="${esc(p.a3)}" data-wirename="${esc(p.name)}">All ${esc(p.name)} stories in the Wire tab</button></div>
       <div class="muted small" style="margin-top:4px">Placed by country names in the text; a story about a country is not always from it.</div></div>`);
   });
@@ -84,13 +87,13 @@
     const also = (x.also_in || []).length;
     return `<li style="--c:${thCol(x.theatre)}"><div>${aTag(x.url, esc(x.title))}</div>
       <div class="muted small">${esc(x.source_label || x.source)}${x.via ? ` <span class="badge">via ${esc(x.via)}</span>` : ""}${also ? ` <span class="badge" title="${esc(x.also_in.join(", "))}">+${also} outlet${also > 1 ? "s" : ""}</span>` : ""}
-        · ${when(x.ts_ms)}${(x.countries || []).length ? " · " + esc(x.countries.slice(0, 4).join(", ")) : ""}${x.category && x.category !== "other" ? ` · ${esc(x.category)}` : ""}${x.translated ? trBadge(x) : x.lang && x.lang !== "en" ? ` · ${esc(x.lang)}` : ""}</div></li>`;
+        · ${when(x.ts_ms)}${(x.countries || []).length ? " · " + esc(x.countries.slice(0, 4).join(", ")) : ""}${x.category && x.category !== "other" ? ` · ${esc(x.category)}` : ""}${x.translated ? trBadge(x) : x.lang && x.lang !== "en" ? ` · ${esc(x.lang)}` : ""}${vbadge(x)}</div>${vid(x, { compact: true })}</li>`;
   }
   function tgRow(x) {
     const extra = x.summary && x.summary !== x.title ? `<div class="small" style="margin-top:2px">${esc(String(x.summary).slice(0, 280))}${String(x.summary).length > 280 ? "…" : ""}</div>` : "";
     return `<li style="--c:${thCol(x.theatre)}"><div><span class="badge">@${esc(x.channel)}</span> ${esc(x.title)}</div>${extra}
-      <div class="muted small">${when(x.ts_ms)}${x.views != null ? " · " + nf(x.views) + " views" : ""}${x.has_photo ? " · photo" : ""}${x.has_video ? " · video" : ""}${x.forwarded ? ` · forwarded${x.forwarded_from ? " from " + esc(x.forwarded_from) : ""}` : ""}${x.translated ? trBadge(x) : x.lang && x.lang !== "en" ? ` · ${esc(x.lang)}` : ""}${(x.countries || []).length ? " · " + esc(x.countries.slice(0, 4).join(", ")) : ""}
-        ${link(x.url) ? "· " + aTag(x.url, "t.me ↗") : ""}</div></li>`;
+      <div class="muted small">${vbadge(x).trim()}${vbadge(x) ? " · " : ""}${when(x.ts_ms)}${x.views != null ? " · " + nf(x.views) + " views" : ""}${x.has_photo ? " · photo" : ""}${x.has_video ? " · video" : ""}${x.forwarded ? ` · forwarded${x.forwarded_from ? " from " + esc(x.forwarded_from) : ""}` : ""}${x.translated ? trBadge(x) : x.lang && x.lang !== "en" ? ` · ${esc(x.lang)}` : ""}${(x.countries || []).length ? " · " + esc(x.countries.slice(0, 4).join(", ")) : ""}
+        ${link(x.url) ? "· " + aTag(x.url, "t.me ↗") : ""}</div>${vid(x, { compact: true })}</li>`;
   }
 
   function filtered() {
@@ -159,7 +162,7 @@
         renderList();
       };
       el.querySelector("#wireq").addEventListener("input", (e) => { ui.q = e.target.value; renderList(); });
-      el.querySelector("#wirelist").addEventListener("click", (e) => { if (!e.target.closest("a")) { const a = e.target.closest("li") && e.target.closest("li").querySelector("a"); if (a) window.open(a.href, "_blank", "noopener"); } });
+      el.querySelector("#wirelist").addEventListener("click", (e) => { if (!e.target.closest("a, .gtm")) { const a = e.target.closest("li") && e.target.closest("li").querySelector("a"); if (a) window.open(a.href, "_blank", "noopener"); } });
     }
     renderList();
   }

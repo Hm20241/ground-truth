@@ -33,6 +33,18 @@ def read(rel):
 CORE, MAP, UI, CSS = (read("web/themes/atlas/" + f) for f in ("core.js", "map.js", "ui.js", "atlas.css"))
 PAGE = read("web/atlas.html")
 
+# ---------- 1.11.0: video ----------
+check("media: p.media" in CORE and "media: i.media" in CORE and CORE.count("media: i.media") == 2, "a pin, a wire or Telegram entry and an official statement keep their media when the entries are built")
+check("hasVideo" in CORE and "S.video" in CORE and "window.GTMedia.has(e)" in CORE, "the feed has a Has video filter driven by GTMedia")
+check("GTMedia.html(e, compact" in UI or "window.GTMedia.html(e, compact ?" in UI, "list rows draw a compact player through GTMedia")
+check("window.GTMedia.html(c)" in UI, "the detail card draws the full player through GTMedia")
+check("▶ Video" in UI and "▶ video" in UI and 'class="r-vid"' in UI, "a video entry is marked with a text label, and the wall says only '▶ video'")
+check('chip("video", "1", "Has video", S.video)' in UI and 'act === "video"' in UI, "the filter has a Has video chip")
+check("tk-vid" in UI and "tk-vid" in CSS, "the ticker marks a video entry with a small marker")
+check(UI.count("GTMedia.html") == 2 and "GTMedia.html" not in UI[UI.index("function renderWall"):UI.index("let wt = null")], "the wall display has no player, only the label")
+check('body.querySelector(".gtm-frame")' in UI, "a refresh does not tear down a video that is playing")
+check("media.js" in PAGE, "the page loads media.js")
+
 # ---------- ships ----------
 check("heard: p[7]" in MAP and '"Position heard"' in MAP, "a ship's card says when its position was heard")
 check("The ship feed reported an error at its last run" not in UI and "shipNote(d.ships, st.ships)" in UI, "the Sea page says how old the newest ship position is instead of a bare error line")

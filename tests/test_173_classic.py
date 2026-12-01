@@ -102,4 +102,22 @@ console.log(JSON.stringify(out));
     check('class="stale"' in o["failed"] and "last refresh failed" in o["failed"] and "T" + newest in o["failed"], "failed feed: a warning with the newest position time")
     check("is overdue" in o["late"], "overdue feed: said as overdue")
 
+# ---------- 1.11.0: video attachments (media.js) reach every place the page draws an item ----------
+check("const vid = (o, opts)" in APP and "window.GTMedia.html(o, opts)" in APP, "app.js wraps GTMedia.html in a guarded helper")
+check(APP.count("vid(p") >= 2 and "vid(i, { compact: true })" in APP and "vid(h, { compact: true })" in APP, "app.js draws video in the event popup, Feed rows and Brief headlines")
+check("${vid(p, { compact: true })}</li>`" in APP and "${vid(i, { compact: true })}</li>`" in APP, "pin rows and stream rows both draw the player")
+check("▶ Video" in APP and "VID_BADGE" in APP, "video rows carry a text label, not colour only")
+check('data-fv="1"' in APP and "feedVideo" in APP and "Has video" in APP, "the Feed has a Has video chip")
+check('class="tk-v"' in APP, "the ticker marks a video item with a small marker")
+check('i.media' in APP and "media: i.media" in APP, "stream items carry media through the normalisation")
+for ext, needle in (("wire.js", "media: x.media"), ("signals.js", "media: i.media"), ("cyber.js", "media: i.media"), ("hazards.js", "media: p.media")):
+    with open(os.path.join(PROJ, "web", "ext", ext), encoding="utf-8") as fh:
+        T = fh.read()
+    check(needle in T and (ext == "hazards.js" or "GTMedia" in T), "ext/%s carries media (and draws it through GTMedia where it lists items)" % ext)
+with open(os.path.join(PROJ, "web", "ext", "wire.js"), encoding="utf-8") as fh:
+    W = fh.read()
+check(W.count("vid(x, { compact: true })") >= 3, "Wire list rows, Telegram rows and the country popup draw video")
+with open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8") as fh:
+    check('src="media.js' in fh.read(), "index.html loads media.js")
+
 print("ok: %d checks" % ok)

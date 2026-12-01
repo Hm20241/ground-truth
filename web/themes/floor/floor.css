@@ -377,3 +377,11 @@ body[data-viewboard] .strip, body[data-viewboard] .grid { display: none; }
   body[data-viewboard][data-pane="sys"] .viewhost, body[data-viewboard] .bbar button[data-pane="map"], body[data-viewboard] .bbar button[data-pane="log"] { display: none; }
   body[data-viewboard] .bbar { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- video (1.11.0): text label, never colour alone; the player itself is web/media.js ---------- */
+.vidl { font-weight: 700; color: var(--text); }
+.pop p.vidl { margin: .45rem 0 0; }
+.le .tx .gtm { position: relative; z-index: 2; }  /* above the row's whole-row link */
+.le .tx .gtm-play, .le .tx .gtm-link { min-height: 2rem; }
+.tk-v { font-weight: 700; margin-right: .35rem; }
+@media (max-width: 1100px) { .le .tx .gtm-play, .le .tx .gtm-link { min-height: 2.75rem; } }

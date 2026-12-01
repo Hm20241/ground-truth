@@ -339,3 +339,10 @@ html.wall .sel-ring { width: 76px; height: 76px; border-width: 5px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- 1.11.0: video (web/media.js draws the player; nothing from a video host loads until the reader clicks) ---------- */
+.r-vid { font-weight: 700; color: var(--text); white-space: nowrap; }
+.r-media { padding: 0 10px 8px 62px; }
+.r-media .gtm { margin: 0; }
+.tk-vid { flex: none; font-weight: 700; color: var(--text); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

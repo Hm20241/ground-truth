@@ -6,6 +6,8 @@
   const G = window.GT2, { S, $, esc, nf } = G;
   const link = (u, t) => (G.httpUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t);
   const block = (title, body, wide) => `<section class="block${wide ? " wide" : ""}"><h2>${title}</h2>${body}</section>`;
+  // 1.11.0: a video an item carries (web/media.js), with a text label
+  const vid = (i) => (window.GTMedia && window.GTMedia.has(i) ? ` <span class="e-vid">▶ Video</span>${window.GTMedia.html(i, { compact: true })}` : "");
   const rows = (items) => `<ul class="rows">${items.join("")}</ul>`;
   // A block this theme does not fill yet. `feeds` are the feeds the Classic theme fills it from: on a copy that carries
   // none of them the Classic theme has nothing either, so the block says so and offers no button.
@@ -152,7 +154,7 @@
   // ---------- Official ----------
   function official() {
     const s = S.summary || {}, F = S.feeds, o = F.official, a = F.advisories, emb = ((S.alerts || {}).embassy || {}).items;
-    const st = o ? rows((o.items || []).slice(0, 12).map((i) => `<li><span class="r-m">${esc(i.source || "")} · ${/T\d{2}:\d{2}/.test(i.date || "") ? tm(i.date) : D(i.date)}</span><span class="r-t">${link(i.url, esc(i.title))}</span></li>`)) : wait("official");
+    const st = o ? rows((o.items || []).slice(0, 12).map((i) => `<li><span class="r-m">${esc(i.source || "")} · ${/T\d{2}:\d{2}/.test(i.date || "") ? tm(i.date) : D(i.date)}</span><span class="r-t">${link(i.url, esc(i.title))}</span>${vid(i)}</li>`)) : wait("official");
     const em = emb ? (emb.length ? rows(emb.slice(0, 8).map((i) => `<li><span class="r-m">${i.t ? esc(G.when(i.t * 1000)) + " " + G.zlabel() : ""}</span><span class="r-t">${link(i.url, esc(i.title))}</span>${esc(cut(i.event, 200))}</li>`)) : `<p class="none">No embassy alerts in the feed.</p>`) : wait("alerts");
     let adv = wait("advisories");
     if (a) {

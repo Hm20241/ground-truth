@@ -325,7 +325,7 @@
         p.ts_ms ? (p.ts_source === "date" ? `${esc(G.dayOnly(p.ts_ms))} (date only)` : `${esc(G.when(p.ts_ms))} ${G.zlabel()} (${esc(G.ago(p.ts_ms))})`) : "No time given",
         // a pin from one of the other sources names it, with its credit; none means the source map
         from ? `<span class="muted">From ${esc(from)}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>` : ""],
-      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`)) };
+      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`) + (window.GTMedia ? window.GTMedia.html(p) : "")) };
   }
   function frontCard(f) {
     const [label, , , what] = KIND[f.kind], l = f.last;
@@ -363,7 +363,7 @@
     if (topic === "conflict" || topic === "outages" || topic === "air" || topic === "sea") {
       const cats = TOPICS[topic].cats, list = S.entries.filter((e) => e.src === "pin" && inb(e.ll) && (!cats || cats.includes(e.cat)));
       n = list.length; what = `event pin${n === 1 ? "" : "s"}`;
-      html = list.slice(0, 40).map((e) => G.entryHtml(e, { date: true })).join("");
+      html = list.slice(0, 40).map((e) => G.entryHtml(e, { date: true, compact: true })).join("");
       if (topic === "sea" && F.ukmto) {
         const u = (F.ukmto.items || []).filter((i) => i.coord && inb(i.coord)).slice(0, 12);
         html = (u.length ? `<h3 class="grp"><span>Maritime incidents (UKMTO)</span></h3>` + u.map((i) => `<article class="entry"><time class="e-time">${esc(G.fmtDate(i.date))}</time><div class="e-body"><p class="e-kick"><i class="dot ${/attack|hijack/i.test(i.type) ? "f-violent" : "f-sea"}"></i>${esc(i.type || "")}</p><h3 class="e-title">${link(i.url, esc(i.where || "At sea")) || esc(i.where || "At sea")}</h3><p class="e-sum">${esc(String(i.text || "").replace(/^.*?Incident Time:\s*\d{3,4}\s*UTC\s*/i, "").slice(0, 200))}…</p></div></article>`).join("") : "") + (n ? `<h3 class="grp"><span>Event pins</span></h3>` : "") + html;
@@ -376,7 +376,7 @@
       html = q.slice(0, 40).map((f) => `<article class="entry"><time class="e-time">M ${esc(f.properties.mag)}</time><div class="e-body"><h3 class="e-title">${link(f.properties.url, esc(f.properties.place || "")) || esc(f.properties.place || "")}</h3><p class="e-src">${esc(G.when(G.isoMs(f.properties.time)))} ${G.zlabel()}${f.properties.watch ? " · on the watch list" : ""}</p></div></article>`).join("");
     }
     $("inview-n").textContent = gone ? "" : `${nf(n)} ${what}`;
-    $("inview").innerHTML = gone ? `<p class="none">${G.NOT_HERE}</p>` : html || `<p class="none">Nothing from this topic in this part of the map.</p>`;
+    G.setHtml($("inview"), gone ? `<p class="none">${G.NOT_HERE}</p>` : html || `<p class="none">Nothing from this topic in this part of the map.</p>`);   // 1.11.0: a video playing in the list is left alone
     $("inview-hint").textContent = `${TOPICS[topic].label}: ${topic === "hazards" ? "largest" : "newest"} first. Move the map and this list follows it.`;
   }
 

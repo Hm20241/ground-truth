@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0 (2026-12-01): video with news and feed items
+- **Video where an item has one:** news wire stories, Telegram posts, map pins and GeoConfirmed rows now carry their video, and every theme (Classic, Atlas, Dispatch, Watch Floor) shows it with the item: a "▶ Video" label, a "Has video" filter, a compact player in lists and a full one in detail views and map popups. The tickers show only a small "▶", and the wall display shows a label with no player.
+- **Click to play, nothing before:** the page asks the video's host for nothing until you click. No preview images, no preloading. YouTube plays in a privacy-friendly frame, video files in the browser's own player, and anything else is a "Watch on <site>" link. If a video cannot play (for example an http video on an https page) you get a link to open it at the source.
+- **Where the videos come from:** RSS enclosures and embeds in wire stories, the video file in a Telegram post, YouTube and direct-file links in map pins and GeoConfirmed rows, and X posts, which are looked up (at most 40 per refresh, newest first, results cached; `GT_MEDIA_ENRICH=0` turns it off) for a playable file.
+- **Code:** new `web/media.js` (the player) and `gt/media_enrich.py` (finding and caching video links); `/api/xpost` gains a `videos` list.
+- **Self-hosted copies:** the optional private pages get the same video support, and their calendar and analysis gain more data.
+
 ## 1.10.0 (2026-12-01): version bump
 - No change to what this copy does; the version moves with new optional private pages on self-hosted copies (charts and a calendar).
 

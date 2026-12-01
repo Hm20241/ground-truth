@@ -78,18 +78,21 @@
     const all = B[S.board].log().filter((i) => S.theatre === "global" || i.theatre === S.theatre);
     const kinds = Object.keys(WF.KIND_NAME).filter((k) => all.some((i) => i.kind === k));
     if (S.src !== "all" && !kinds.includes(S.src)) S.src = "all";
-    LOG = all.filter((i) => S.src === "all" || i.kind === S.src).sort((x, y) => y.t - x.t);
+    const anyVid = all.some((i) => WF.hasVid(i));
+    if (!anyVid) S.vid = false;
+    LOG = all.filter((i) => (S.src === "all" || i.kind === S.src) && (!S.vid || WF.hasVid(i))).sort((x, y) => y.t - x.t);
     LOGMAP = new Map(LOG.map((i) => [i.id, i]));
     const chips = [["all", "All"], ...kinds.map((k) => [k, WF.KIND_NAME[k]])];
     const lostSrc = (B[S.board].kinds || []).filter((k) => WF.KIND_FEED[k] && WF.absent(WF.KIND_FEED[k])).map((k) => WF.KIND_NAME[k]);
-    put($("logbar"), (kinds.length > 1 ? chips.map(([k, n]) => `<button type="button" class="chip" data-src="${k}" data-k="src-${k}" aria-pressed="${S.src === k}">${esc(n)}</button>`).join("") : "") +
+    put($("logbar"), (anyVid ? `<button type="button" class="chip" data-vid="1" data-k="src-vid" aria-pressed="${S.vid}">▶ Has video</button>` : "") +
+      (kinds.length > 1 ? chips.map(([k, n]) => `<button type="button" class="chip" data-src="${k}" data-k="src-${k}" aria-pressed="${S.src === k}">${esc(n)}</button>`).join("") : "") +
       (S.theatre === "global" ? "" : `<button type="button" class="chip tag" data-th="global" data-k="th-clear" title="Show all theatres">${esc(WF.tname(S.theatre))} ✕</button>`) +
       // 1.7.1: a source this copy does not carry has no chip (it has no entries); one line names what is missing
       (lostSrc.length ? `<span class="miss">Not on this copy: ${esc(lostSrc.join(", "))}.</span>` : ""));
     $("logbar").hidden = !$("logbar").innerHTML;
     $("logCount").textContent = LOG.length ? `${nf(LOG.length)} entries` : "";
     const waiting = !LOG.length && (WF.LOADING.size || WF.held() || !D.events);
-    if (!LOG.length) { put($("log"), `<li class="note">${waiting ? "Loading…" : "Nothing in this log" + (S.theatre === "global" ? "." : " for this theatre.")}<br>This board's log holds ${esc(B[S.board].what)}.</li>`); return; }
+    if (!LOG.length) { put($("log"), `<li class="note">${waiting ? "Loading…" : (S.vid ? "No entry with video in this log" : "Nothing in this log") + (S.theatre === "global" ? "." : " for this theatre.")}<br>This board's log holds ${esc(B[S.board].what)}.</li>`); return; }
     const rows = [], shown = LOG.slice(0, S.wall ? 14 : S.shown), newN = WF.lastSeen ? LOG.filter((i) => i.t > WF.lastSeen).length : 0;
     let day = "", lined = !newN;
     if (newN) rows.push(`<li class="newline">${nf(newN)} new since you last looked (${esc(WF.fmtDay(WF.lastSeen))}, ${esc(WF.fmtT(WF.lastSeen))})</li>`);
@@ -100,7 +103,7 @@
       const u = WF.url(i.url), sv = ["", "Elevated", "Active"][i.sev];
       rows.push(`<li class="le s${i.sev}"><span class="bar" title="${sv || "Routine"}"></span><time title="${esc(i.tip || WF.when(i.t))}">${i.noTime ? "no time" : esc(WF.fmtT(i.t))}</time>
         <div class="tx">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener" data-k="l-${esc(i.id)}">${esc(i.title)}</a>` : `<b>${esc(i.title)}</b>`}
-          <span class="meta">${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}</span>${i.sum ? `<span class="sum">${esc(i.sum)}</span>` : ""}</div>
+          <span class="meta">${WF.hasVid(i) ? `<span class="vidl">▶ Video</span> · ` : ""}${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}</span>${i.sum ? `<span class="sum">${esc(i.sum)}</span>` : ""}${WF.vid(i, true)}</div>
         ${i.ll ? `<button type="button" class="ibtn go" data-go="${esc(i.id)}" data-k="g-${esc(i.id)}" title="Show on the map">◎<span class="sr">Show on the map</span></button>` : "<span></span>"}</li>`);
     });
     if (LOG.length > shown.length) rows.push(`<li><button type="button" class="more" data-act="more" data-k="more">Show ${nf(Math.min(120, LOG.length - shown.length))} more</button></li>`);
@@ -118,7 +121,7 @@
   const RM = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const tk = { x: 0, w: 0, at: 0, hover: false, focus: false, map: new Map(), user: (() => { try { return localStorage.getItem(TK_KEY) === "1"; } catch (e) { return false; } })() };
   const tkItem = (i, copy) => { const u = WF.url(i.url), tag = i.tag && i.tag !== "Other" ? i.tag : WF.KIND_NAME[i.kind] || "", key = copy ? ' tabindex="-1"' : ` data-k="tk-${esc(i.id)}"`;
-    const body = `<i class="tk-bar" aria-hidden="true"></i><time title="${esc(WF.when(i.t))}">${esc(WF.agoShort(i.t))}</time>${tag ? `<span class="tk-g">${esc(tag)}</span>` : ""}<span class="tk-t">${esc(i.title)}</span>`;
+    const body = `<i class="tk-bar" aria-hidden="true"></i><time title="${esc(WF.when(i.t))}">${esc(WF.agoShort(i.t))}</time>${WF.hasVid(i) ? `<span class="tk-v" title="Has video">▶<span class="sr"> Video</span></span>` : ""}${tag ? `<span class="tk-g">${esc(tag)}</span>` : ""}<span class="tk-t">${esc(i.title)}</span>`;
     return i.ll || !u ? `<button type="button" class="tk-i s${i.sev}" data-tk="${esc(i.id)}"${key}${i.ll ? ' title="Show on the map"' : ""}>${body}</button>`
       : `<a class="tk-i s${i.sev}" href="${esc(u)}" target="_blank" rel="noopener"${key}>${body}</a>`; };
   function tkMeasure() {
@@ -270,7 +273,7 @@
   // refreshed them. WF.load skips a name that is not a data name (the air-raid and embassy alerts ride on "alerts").
   const viewFeeds = (v) => ((WF.VIEWS[v] || {}).feeds || []).map(([f]) => f);
   document.addEventListener("click", (e) => {
-    const t = e.target.closest ? e.target.closest("[data-board],[data-th],[data-fr],[data-go],[data-view],[data-src],[data-pane],[data-fly],[data-box],[data-act],[data-zone]") : null;
+    const t = e.target.closest ? e.target.closest("[data-board],[data-th],[data-fr],[data-go],[data-view],[data-src],[data-vid],[data-pane],[data-fly],[data-box],[data-act],[data-zone]") : null;
     if (!t || t === document.body) return;  // the body carries data-board / data-pane for the stylesheet only
     const d = t.dataset;
     if (d.board) { closeDrawer(); setBoard(d.board); }
@@ -278,6 +281,7 @@
     else if (d.fr) { const f = (WF.FRONTS || []).find((x) => x.id === d.fr); if (f) { toMap(); WF.fitBox(f.bbox); WF.popup(f.mid, WF.frontPop(f)); } }
     else if (d.go) { const i = LOGMAP.get(d.go); if (i && i.ll) { toMap(); WF.focus(i.ll, i.h); } }
     else if (d.view) { WF.need(viewFeeds(d.view)); WF.setView(d.view); renderMapHead(); }  // 1.7.3: load what the view draws
+    else if (d.vid) { S.vid = !S.vid; S.shown = 120; renderLog(); }
     else if (d.src) { S.src = d.src; S.shown = 120; renderLog(); }
     else if (d.pane) setPane(d.pane);
     else if (d.fly) { const [lon, lat, z] = d.fly.split(",").map(Number); if (![lon, lat, z].every(Number.isFinite)) return;  // 1.7.3: a row with no position does nothing (it used to throw inside the map)

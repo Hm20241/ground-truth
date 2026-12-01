@@ -20,7 +20,7 @@
   function item(e, copy) {
     const [cname, family] = G.cat(e.cat), tag = e.cat && e.cat !== "other" ? cname : SRC[e.src] || "";
     const text = e.title.length > 120 ? e.title.slice(0, 110).replace(/\s+\S*$/, "") + "…" : e.title;
-    const inner = `<span class="tick-ago" data-ts="${e.ts}">${esc(G.ago(e.ts))}</span><span class="tick-tag"><i class="dot f-${family}" aria-hidden="true"></i>${esc(tag)}</span><span class="tick-t">${esc(text)}</span>`;
+    const inner = `<span class="tick-ago" data-ts="${e.ts}">${esc(G.ago(e.ts))}</span><span class="tick-tag"><i class="dot f-${family}" aria-hidden="true"></i>${esc(tag)}</span>${window.GTMedia && window.GTMedia.has(e) ? '<span class="tick-vid">▶<span class="vh"> video</span></span>' : ""}<span class="tick-t">${esc(text)}</span>`;
     const ti = copy ? ' tabindex="-1"' : "";
     if (e.src === "pin" && e.ll) return `<button type="button" class="tick-i" data-show="${esc(e.pid)}" title="Show on the map"${ti}>${inner}</button>`;
     if (e.url) return `<a class="tick-i" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="Open the source in a new tab"${ti}>${inner}</a>`;
@@ -28,7 +28,7 @@
   }
   function build() {
     const list = S.entries.filter((e) => !e.day).slice(0, MAX);
-    const key = list.map((e) => e.id + "@" + e.ts).join(",") || (S.loadedAt ? "none" : "loading");
+    const key = list.map((e) => e.id + "@" + e.ts + (window.GTMedia && window.GTMedia.has(e) ? "v" : "")).join(",") || (S.loadedAt ? "none" : "loading");
     if (key === tk.key) return;   // nothing new: the strip keeps moving where it was
     tk.key = key;
     if (!list.length) {

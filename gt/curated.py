@@ -56,7 +56,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import geo, mymaps
+from . import geo, media_enrich, mymaps
 
 VERSION = "1.0"
 UA = "GroundTruth/0.11 (personal non-commercial OSINT dashboard)"
@@ -297,6 +297,13 @@ def cap_features(feats, max_n=None, max_bytes=None):
     return kept, len(feats) - len(kept)
 
 
+def set_media(feature, media):
+    """1.11.0: `media` (web/media.js contract) on a feature, only when there is a video."""
+    if media:
+        feature["properties"]["media"] = media
+    return feature
+
+
 def sort_newest(feats):
     feats.sort(key=lambda f: (-(f["properties"].get("ts_ms") or 0), f["properties"]["id"] or ""))
     return feats
@@ -332,6 +339,14 @@ def envelope(feed, now, feats, sources, attribution, licence, public_ok, non_com
             "capped": {"dropped": dropped, "max_features": MAX_FEATURES, "max_bytes": MAX_BYTES,
                        "rule": "newest first; oldest dropped past max_features or max_bytes of compact JSON"},
             "geojson": {"type": "FeatureCollection", "features": feats}}
+
+
+def attach_x_media(feats, fetch):
+    """X posts with a cached fxtwitter answer get playable file entries (disk only). In the production path
+    (fetch is None) the uncached ones are looked up by one background thread; the feed never waits for it."""
+    media_enrich.apply_cached(feats)
+    if fetch is None:
+        media_enrich.start_background(feats)
 
 
 def newest_iso(feats):
@@ -418,6 +433,7 @@ def _cir_build(a, g, now):
               "credit": clean_text(a.get("Credit"), 40) or None, "link_private": src["link_private"]}
     f = make_feature(ll[0], ll[1], title, pick_time(day, now, x_post_ids(urls)), src, "cir", LABEL["cir"], desc,
                      extras, CIR_CATEGORY.get(cat0.lower()))
+    set_media(f, media_enrich.from_urls(urls))
     return f, day
 
 
@@ -457,6 +473,7 @@ def _kinetic_build(a, g, now):
               "links": urls[1:1 + LINKS_MAX] or None, "link_private": src["link_private"]}
     f = make_feature(ll[0], ll[1], title, pick_time(day, now, x_post_ids(urls)), src, "kinetic", LABEL["kinetic"],
                      desc, extras, fallback)
+    set_media(f, media_enrich.from_urls(urls))
     return f, day
 
 
@@ -469,6 +486,7 @@ LAYERS = {
 
 
 def poll_layer(feed, now=None, fetch=None):
+    fetch_arg = fetch   # None = the production path (background X lookups allowed)
     cfg, now, fetch = LAYERS[feed], utc(now), fetch or fetch_url
     window = WINDOW_DAYS[feed]
     since = now.date() - dt.timedelta(days=window)
@@ -504,7 +522,9 @@ def poll_layer(feed, now=None, fetch=None):
         entries.append({"sid": sid, "first_seen": r["first_seen"], "feature": f})
         keep[sid] = r
     assign_ids(entries, feed)
-    feats, dropped["cap"] = cap_features(sort_newest([e["feature"] for e in entries]))
+    feats = sort_newest([e["feature"] for e in entries])
+    attach_x_media(feats, fetch_arg)
+    feats, dropped["cap"] = cap_features(feats)
     source = {"name": cfg["name"], "ok": err is None, "error": err, "newest": newest_iso(feats), "n": len(feats),
               "rows": len(rows), "pages": pages, "dropped": dropped}
     try:

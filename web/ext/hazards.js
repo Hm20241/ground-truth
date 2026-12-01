@@ -70,11 +70,11 @@
   };
   GTX.stream({ key: "hazards", group: "hazards", label: "GDACS", data: () => GTX.S.feeds.hazards, items: (d) => feats(d).map((f) => { const p = f.properties;
     return { id: "gd:" + p.id, ts: latest(p), day: dayOnly(p), title: `${p.alert ? p.alert + " alert: " : ""}${p.name || p.type_label || "Hazard"}`, url: p.url,
-      where: p.severity || "", badge: p.type_label, th: p.theatre || null, ll: pt(f), zoom: 5, cc: gdCc(p) }; }) });
+      where: p.severity || "", badge: p.type_label, th: p.theatre || null, ll: pt(f), zoom: 5, cc: gdCc(p), media: p.media }; }) });
   GTX.stream({ key: "quakes", group: "hazards", label: "Earthquakes", data: () => GTX.S.feeds.quakes, items: (d) => feats(d).map((f) => { const p = f.properties;
     return { id: "eq:" + p.id, ts: isoMs(p.time), title: `M${p.mag != null ? p.mag : "?"} ${p.kind && p.kind !== "earthquake" ? p.kind : "earthquake"}: ${p.place || p.country_name || ""}`,
       url: p.url, where: p.depth_km != null ? p.depth_km + " km deep" : "", label: p.source ? "Quakes · " + p.source : "Quakes",
-      badge: p.watch ? "tripwire" : p.suspected ? "suspected" : "", text: p.watch_reason, th: p.theatre || null, ll: pt(f), zoom: 6, cc: p.country || undefined }; }) });
+      badge: p.watch ? "tripwire" : p.suspected ? "suspected" : "", text: p.watch_reason, th: p.theatre || null, ll: pt(f), zoom: 6, cc: p.country || undefined, media: p.media }; }) });
 
   const hzPopup = (f, lngLat) => {
     const p = f.properties;

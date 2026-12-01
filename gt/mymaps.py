@@ -15,7 +15,7 @@ import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from . import geo, mapfollow
+from . import geo, mapfollow, media_enrich
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("GT_DATA") or os.path.join(ROOT, "data")
@@ -209,6 +209,10 @@ def parse(kml_bytes):
             icon_cat, icon_label, glyph = ICONS.get(st.get("icon"), ("other", "Other", ""))
             cat, tags = classify(name, icon_cat)
             props.update(kind="event", category=cat, tags=tags, icon_label=icon_label, glyph=glyph, **src)
+            # 1.11.0: a YouTube / direct video file / v.redd.it link in the description is a video (media.js contract)
+            vids = media_enrich.from_urls(re.findall(r"https?://[^\s<\"']+", desc))
+            if vids:
+                props["media"] = vids
             if src.get("platform") == "x":
                 ms = snowflake_ms(src["post_id"])
                 props.update(ts_ms=ms, ts_source="x-snowflake")
@@ -331,6 +335,11 @@ def run(kml_path=None):
         # and keeps the previous map in the mix for a while. Only the current map's KML is snapshotted.
         maps, follow = mapfollow.resolve(load_config()["mid"], fetch_kml, parse)
         raw, fc = maps[0][1], mapfollow.merge(maps)
+    # 1.11.0: X posts whose fxtwitter answer is cached become playable files (disk only); the lookups for the
+    # rest run in one background thread (40 a cycle, newest first) and show up on the next refresh. Not for --file.
+    media_enrich.apply_cached(fc["features"])
+    if not kml_path:
+        media_enrich.start_background([f for f in fc["features"] if f["properties"].get("kind") == "event"])
     st = stats(fc)
     st["archive"] = archive(raw, fc)
     if follow:

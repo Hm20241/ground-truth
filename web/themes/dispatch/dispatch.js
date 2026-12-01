@@ -40,7 +40,7 @@
   };
 
   const S = { tz: store.get("tz") === "utc" ? "utc" : "et", events: null, eventsBase: null, summary: null, status: null, analysis: null, alerts: null,
-    feeds: {}, entries: [], filter: { theatre: "all", src: "all", kind: "all" }, shown: 60, loadedAt: 0, failed: {},
+    feeds: {}, entries: [], filter: { theatre: "all", src: "all", kind: "all", video: false }, shown: 60, loadedAt: 0, failed: {},
     lastSeen: Number(store.get("seen")) || 0, route: { view: "home", name: "home", q: {} } };
 
   // ---------- time ----------
@@ -175,12 +175,12 @@
       if (p.kind !== "event" || !p.ts_ms || !Number.isFinite(p.ts_ms)) return;
       const day = p.ts_source === "date";
       out.push({ id: "p" + p.id, pid: p.id, ts: day ? dayAt(p.ts_ms) : p.ts_ms, day: day ? p.ts_ms : 0, title: p.title, url: httpUrl(p.url), src: "pin", srcLabel: p.handle ? (/^r\//.test(p.handle) ? "" : "@") + p.handle : pinSource(p) ? "" : "Source map", from: pinSource(p),
-        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, theatre: p.theatre, cat: p.category, ll: f.geometry && f.geometry.coordinates });
+        place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, theatre: p.theatre, cat: p.category, media: p.media, ll: f.geometry && f.geometry.coordinates });
     });
     [["wire", "w"], ["telegram", "t"]].forEach(([name, k]) => ((S.feeds[name] || {}).items || []).forEach((i) => {
       if (!Number.isFinite(i.ts_ms) || !i.ts_ms || !i.title) return;   // 1.7.3: a time that is not a number would stop the whole list drawing
       out.push({ id: k + i.id, ts: i.ts_ms, title: i.title, url: httpUrl(i.url), src: name, srcLabel: i.source_label || (name === "wire" ? "News wire" : "Telegram"),
-        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, summary: name === "wire" ? i.summary : "" });
+        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, media: i.media, summary: name === "wire" ? i.summary : "" });
     }));
     out.sort((a, b) => b.ts - a.ts);
     S.entries = out;
@@ -280,8 +280,12 @@
     if (d === dayKey(now - 86400000)) return "Yesterday";
     return fmtDay(ts);
   }
+  // 1.11.0: a video the entry carries (web/media.js). The wall is a screen nobody touches: it gets the label, never a player.
+  const hasVideo = (e) => !!(e && window.GTMedia && window.GTMedia.has(e));
+  // a list that is redrawn on every data refresh keeps a video that is playing in it
+  const setHtml = (el, html) => { if (el && !el.querySelector(".gtm-frame")) el.innerHTML = html; };
   function entryHtml(e, opt) {
-    const o = opt || {}, [cname, family] = cat(e.cat), th = thName(e.theatre), isNew = S.lastSeen && e.ts > S.lastSeen;
+    const o = opt || {}, vid = hasVideo(e), [cname, family] = cat(e.cat), th = thName(e.theatre), isNew = S.lastSeen && e.ts > S.lastSeen;
     const kick = [e.cat && e.cat !== "other" ? cname : "", th].filter(Boolean).join(" · ");
     const text = !o.full && e.title.length > 150 ? e.title.slice(0, 140).replace(/\s+\S*$/, "") + "…" : e.title;   // short lists keep long posts short
     const title = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
@@ -292,9 +296,10 @@
     return `<article class="entry${isNew ? " isnew" : ""}" data-id="${esc(e.id)}">
       ${time}
       <div class="e-body">
-        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${esc(kick || SRC[e.src])}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
+        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${esc(kick || SRC[e.src])}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
         <h3 class="e-title">${title}</h3>
         ${o.full && e.summary ? `<p class="e-sum">${esc(e.summary)}</p>` : ""}
+        ${vid && !o.wall ? window.GTMedia.html(e, o.full ? null : { compact: true }) : ""}
         <p class="e-src">${src}${e.ll ? ` · <button type="button" class="linkbtn" data-show="${esc(e.pid)}">Show on the map</button>` : ""}</p>
       </div></article>`;
   }
@@ -308,10 +313,10 @@
     return html;
   }
   const kindOk = (e) => S.filter.kind === "all" || tagged(e);
-  const filtered = () => S.entries.filter((e) => (S.filter.theatre === "all" || e.theatre === S.filter.theatre) && (S.filter.src === "all" || e.src === S.filter.src) && kindOk(e));
+  const filtered = () => S.entries.filter((e) => (S.filter.theatre === "all" || e.theatre === S.filter.theatre) && (S.filter.src === "all" || e.src === S.filter.src) && kindOk(e) && (!S.filter.video || hasVideo(e)));
   function renderFeed() {
     const all = filtered(), now = Date.now(), list = all.slice(0, S.shown);
-    $("feed").innerHTML = list.length ? groupedHtml(list, { full: true }) : `<p class="none">${S.entries.length ? "Nothing matches these filters." : "The feed has not loaded yet."}</p>`;
+    setHtml($("feed"), list.length ? groupedHtml(list, { full: true }) : `<p class="none">${S.entries.length ? "Nothing matches these filters." : "The feed has not loaded yet."}</p>`);
     $("feedmore").parentNode.hidden = all.length <= S.shown;
     $("feedmore").textContent = `Show older entries (${nf(all.length - list.length)} more)`;
     const bySrc = S.entries.filter((e) => (S.filter.src === "all" || e.src === S.filter.src) && kindOk(e)), day = (e) => e.ts > now - 86400000;
@@ -322,6 +327,7 @@
     const inTh = S.entries.filter((e) => S.filter.theatre === "all" || e.theatre === S.filter.theatre), byTh = inTh.filter(kindOk);
     const inBoth = inTh.filter((e) => S.filter.src === "all" || e.src === S.filter.src);
     $("kindchips").innerHTML = [["all", "Everything"], ["tagged", "Tagged with a topic"]].map(([k, n]) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${S.filter.kind === k}"><span>${n}</span><b>${nf(inBoth.filter((e) => day(e) && (k === "all" || tagged(e))).length)}</b></button>`).join("");
+    $("vidchips").innerHTML = `<button type="button" class="chip" data-video="1" aria-pressed="${S.filter.video}"><span>Has video</span><b>${nf(inBoth.filter((e) => day(e) && hasVideo(e)).length)}</b></button>`;
     // a source this copy does not carry gets no chip; with the event map alone, the Source and Show filters would change nothing
     const others = ["wire", "telegram"].filter((k) => !absent(k)), gone = ["wire", "telegram"].filter(absent);
     const srcs = [["all", "All sources"], ["pin", "Event map"], ["wire", "News wire"], ["telegram", "Telegram"]].filter(([k]) => !gone.includes(k));
@@ -366,11 +372,11 @@
   function renderLatest() {
     const none = `<p class="none">${S.loadedAt ? "No entries could be loaded." : "Loading"}</p>`;
     const pins = S.entries.filter((e) => e.src === "pin" && !e.day).slice(0, 5), wire = S.entries.filter((e) => e.src !== "pin" && tagged(e)).slice(0, 9);
-    $("latestpins").innerHTML = pins.length ? pins.map((e) => entryHtml(e, { date: true })).join("") : none;
+    setHtml($("latestpins"), pins.length ? pins.map((e) => entryHtml(e, { date: true, compact: true })).join("") : none);
     const noWire = absent("wire") && absent("telegram");
-    $("latest").innerHTML = noWire ? `<p class="none">${NOT_HERE}</p>` : wire.length ? groupedHtml(wire) : none;
+    setHtml($("latest"), noWire ? `<p class="none">${NOT_HERE}</p>` : wire.length ? groupedHtml(wire, { compact: true }) : none);
     $("latesthint").hidden = noWire;
-    $("wlatest").innerHTML = S.entries.filter((e) => tagged(e) && !e.day).slice(0, 8).map((e) => entryHtml(e)).join("");
+    $("wlatest").innerHTML = S.entries.filter((e) => tagged(e) && !e.day).slice(0, 8).map((e) => entryHtml(e, { wall: true })).join("");
     $("wzone").textContent = zlabel();
     // the wall list never shows a half-cut entry: drop the ones that do not fit
     requestAnimationFrame(() => { const box = $("wlatest"), max = box.getBoundingClientRect().bottom; [...box.children].forEach((c) => { c.hidden = c.getBoundingClientRect().bottom > max + 1; }); });
@@ -434,6 +440,7 @@
     if (tz) { S.tz = tz.dataset.tz; store.set("tz", S.tz); buildEntries(); render(); return; }
     const th = t.closest("[data-th]"); if (th) { S.filter.theatre = th.dataset.th; S.shown = 60; renderFeed(); return; }
     const kd = t.closest("[data-kind]"); if (kd) { S.filter.kind = kd.dataset.kind; S.shown = 60; renderFeed(); return; }
+    const vd = t.closest("[data-video]"); if (vd) { S.filter.video = !S.filter.video; S.shown = 60; renderFeed(); return; }
     const sr = t.closest("[data-src]"); if (sr) { S.filter.src = sr.dataset.src; S.shown = 60; renderFeed(); return; }
     const sh = t.closest("[data-show]");
     if (sh) { e.preventDefault(); emit("show", sh.dataset.show); return; }
@@ -447,7 +454,7 @@
   window.addEventListener("hashchange", route);
 
   window.GT2 = { S, $, esc, nf, api, need, on, emit, THEATRES, FAMILY, CATS, cat, fam, thName, fmtTime, fmtDay, fmtShort, fmtDate, plural, when, ago, isoMs, zlabel, zText,
-    entryHtml, groupedHtml, sentences, level, levelWord, tensionHtml, httpUrl, render, store, absent, due, statusKnown, NOT_HERE, PINSRC, pinSource, pinStats, dayOnly };
+    entryHtml, groupedHtml, hasVideo, setHtml, sentences, level, levelWord, tensionHtml, httpUrl, render, store, absent, due, statusKnown, NOT_HERE, PINSRC, pinSource, pinStats, dayOnly };
 
   // The version beside the live light, the theme button directly under it (themes/switch.js draws the button).
   if (window.GTTheme) { $("ver").textContent = window.GTTheme.version ? "v" + window.GTTheme.version : ""; window.GTTheme.mount($("themeslot")); }

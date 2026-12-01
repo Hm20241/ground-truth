@@ -13,7 +13,11 @@
   const vid = (item, compact) => (window.GTMedia && item && item.media ? window.GTMedia.html(item, compact ? { compact: true } : undefined) : "");
   WF.vid = vid;
   WF.hasVid = (item) => !!(window.GTMedia && item && item.media && window.GTMedia.has(item));
-  const pop = (title, meta, body, u, ut, item) => `<div class="pop"><h3>${esc(title)}</h3><div class="m">${meta}</div>${body ? `<p>${body}</p>` : ""}${WF.hasVid(item) ? `<p class="vidl">▶ Video</p>${vid(item)}` : ""}${link(u, ut) ? `<p>${link(u, ut)}</p>` : ""}</div>`;
+  // 1.13.0 video-only posts: ic marks the container, tc the element that holds the post's own words ("" when GTMedia is absent or the item is not a post with video)
+  WF.ic = (item) => (window.GTMedia && window.GTMedia.itemClass ? window.GTMedia.itemClass(item) : "");
+  WF.tc = (item) => (window.GTMedia && window.GTMedia.textClass ? window.GTMedia.textClass(item) : "");
+  WF.tw = (item, html) => { const c = WF.tc(item); return c ? `<span class="${c.trim()}">${html}</span>` : html; };
+  const pop = (title, meta, body, u, ut, item, words) => `<div class="pop${WF.ic(item)}"><h3 class="${WF.tc(item).trim()}">${esc(title)}</h3><div class="m">${meta}</div>${body ? `<p${words === false ? "" : ` class="${WF.tc(item).trim()}"`}>${body}</p>` : ""}${WF.hasVid(item) ? `<p class="vidl">▶ Video</p>${vid(item)}` : ""}${link(u, ut) ? `<p>${link(u, ut)}</p>` : ""}</div>`;
   WF.popHtml = pop;
 
   // `feeds`: the feeds behind a view's layers, named as a reader would, for the "Not on this copy" line in the map key (1.7.1)
@@ -146,7 +150,7 @@
   WF.eventPop = (p) => { const own = !p.source || p.source === "map";
     return pop(p.title || "Untitled pin", `${esc((WF.CATS[p.category] || WF.CATS.other)[0])} · ${esc(p.country_name || WF.tname(p.theatre) || "")}<br>${!p.ts_ms ? "No date" : WF.dayOnly(p) ? esc(WF.dayText(p.ts_ms)) + " (day only)" : esc(WF.when(p.ts_ms))}`,
       own ? "" : `<span class="m">From ${esc(WF.pinSrc(p))}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>`,
-      p.url, p.platform === "x" ? "Open the post" : "Open the source", p); };
+      p.url, p.platform === "x" ? "Open the post" : "Open the source", p, false); };
   WF.frontPop = (f) => { const k = WF.FRONT_KIND[f.kind], l = f.last;
     return pop(f.name, `${esc(k[0])} · ${esc(f.where || "")} · about ${nf(Math.round(f.km))} km`, `${esc(k[3])} <b>${nf(f.n24)}</b> pin${f.n24 === 1 ? "" : "s"} within ${WF.NEAR_KM} km in the last 24 h, <b>${nf(f.n72)}</b> in 72 h.${l ? ` Newest: “${esc(l.title)}” (${esc(WF.ago(l.ts_ms))}).` : ""}<br><span class="m">Drawn by the source map's curator. It moves only when they redraw it.</span>`); };
   const SETTERS = {

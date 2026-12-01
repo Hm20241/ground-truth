@@ -140,4 +140,12 @@ const statusKnown = Promise.resolve();
 else:
     print("node not found: skipped the feed cache run")
 
+
+# video-only posts: the marks that let web/media.js hide a post's own words
+_d = read("web/themes/dispatch/dispatch.js"); _s = read("web/themes/dispatch/dispatch-sections.js"); _m = read("web/themes/dispatch/dispatch-map.js")
+check("GTMedia.itemClass(e)" in _d and 'class="e-title${window.GTMedia ? window.GTMedia.textClass(e)' in _d and 'class="e-sum${window.GTMedia' in _d, "dispatch entry, title and summary carry the media marks")
+check('<p class="e-src">${src}' in _d and "e-kick" in _d, "dispatch source and kicker lines stay unmarked")
+check("GTMedia.itemClass(i)" in _s and 'r-t${window.GTMedia ? window.GTMedia.textClass(i)' in _s, "dispatch official rows carry the media marks")
+check("GTMedia.itemClass(item)" in _m and "GTMedia.textClass(item)" in _m and ", p) };" in _m, "dispatch map popup carries the media marks")
+
 print("ok: %d checks" % ok)

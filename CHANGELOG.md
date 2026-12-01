@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 (2026-12-01): video posts show just the video, with a playback bar
+- **Video-only posts:** a Telegram or X post that has a video shows only its source, time, place and the video; the post's own words (often in another language) are hidden. A small button in the bottom-left corner brings the text back, and the choice is remembered in the browser. Items without a video, and every other source, are unchanged.
+- **Playback bar on every video:** video files (Telegram, news wire, X) get a permanent seek bar with the elapsed and total time under them, so progress is visible and draggable even when the browser's own controls fade out, and on phones.
+- **Where:** all four themes (Classic, Atlas, Dispatch, Watch Floor).
+- **Code:** `web/media.js` (`GTMedia.isPost`, `itemClass`, `textClass`, the toggle and the bar); the themes mark each item and its text.
+- **Self-hosted copies:** the optional private pages get the same behaviour.
+
 ## 1.12.0 (2026-12-01): videos are embedded with previews
 - **Real embeds instead of links:** videos in the news wire, Telegram, map pins and GeoConfirmed now show as players with a preview image (the feed's own thumbnail, or the video's first frame), right where the item is. YouTube shows its thumbnail and plays in a privacy-friendly frame after you press play. X posts show their video, and Telegram, Reddit and TikTok posts show their official embeds. Facebook, Instagram, Bluesky and similar stay a "Watch on <site>" link.
 - **Nothing autoplays:** you press play. Only one video plays at a time.

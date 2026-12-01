@@ -56,7 +56,8 @@
   const metaOf = (e, wall) => (e.group === "pins" ? [e.label, e.place, A.whenShort(e)] : [e.src || e.kind, e.place, A.whenShort(e)]).filter(Boolean).map(esc).join(" · ") + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
   // 1.11.0: the player sits beside the row button, never inside it (a button cannot hold a button)
   const vid = (e, compact) => (A.hasVideo(e) ? `<div class="r-media">${window.GTMedia.html(e, compact ? { compact: true } : null)}</div>` : "");
-  const row = (e) => `<li><button type="button" class="row${S.sel && S.sel.id === e.id ? " on" : ""}" data-act="sel" data-id="${esc(e.id)}">${disc(e)}<span class="r-main"><span class="r-title">${esc(e.title)}</span><span class="r-meta">${metaOf(e)}</span></span></button>${vid(e, true)}</li>`;
+  const gi = (e) => (window.GTMedia ? window.GTMedia.itemClass(e) : ""), gt = (e) => (window.GTMedia ? window.GTMedia.textClass(e) : "");
+  const row = (e) => `<li class="${gi(e).trim()}"><button type="button" class="row${S.sel && S.sel.id === e.id ? " on" : ""}" data-act="sel" data-id="${esc(e.id)}">${disc(e)}<span class="r-main"><span class="r-title${gt(e)}">${esc(e.title)}</span><span class="r-meta">${metaOf(e)}</span></span></button>${vid(e, true)}</li>`;
   const chip = (act, v, label, on) => `<button type="button" class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on ? "true" : "false"}">${esc(label)}</button>`;
   const openClassic = `<button type="button" class="link" data-act="classic">Open Classic${ico("right")}</button>`;
   const NA = "Not on this copy.";
@@ -312,16 +313,16 @@
   // ---------- detail ----------
   function detailHtml(c, back) {
     const ll = c.ll || (S.cc.get(c.cc) || {}).ll, url = A.safeUrl(c.url);
-    return `<div class="d-top">${disc(c)}<div style="min-width:0;flex:1"><div class="d-kind">${esc(c.label || c.kind)}</div><h2 class="d-title" id="dtitle" tabindex="-1">${esc(c.title)}</h2></div>
+    return `<div class="d-wrap${gi(c)}" style="display:contents"><div class="d-top">${disc(c)}<div style="min-width:0;flex:1"><div class="d-kind">${esc(c.label || c.kind)}</div><h2 class="d-title${gt(c)}" id="dtitle" tabindex="-1">${esc(c.title)}</h2></div>
       ${back ? "" : `<button type="button" class="d-close" data-act="close" aria-label="Close this card">${ico("close")}</button>`}</div>
       <p class="d-meta">${[c.place ? `<b>${esc(c.place)}</b>` : "", c.src ? esc(c.src) : ""].filter(Boolean).join(" · ")}${c.ts ? `${c.place || c.src ? "<br>" : ""}${esc(A.when(c))}` : ""}</p>
-      ${c.summary ? `<p class="d-sum">${esc(String(c.summary).slice(0, 700))}${String(c.summary).length > 700 ? "…" : ""}</p>` : ""}
+      ${c.summary ? `<p class="d-sum${gt(c)}">${esc(String(c.summary).slice(0, 700))}${String(c.summary).length > 700 ? "…" : ""}</p>` : ""}
       ${(c.facts || []).length ? `<dl class="d-facts">${c.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${!c.ll && ll ? `<p class="d-note">Placed by country from its text, not at an exact spot: the dashed ring marks ${esc(A.ccName(c.cc))}.</p>` : !ll ? `<p class="d-note">${c.cc && !A.has("news_geo") ? "The place is not known on this copy, so the map does not move." : "This entry names no place, so the map does not move."}</p>` : ""}
       ${A.hasVideo(c) ? window.GTMedia.html(c) : ""}
       ${c.note ? `<p class="d-note">${esc(c.note)}</p>` : ""}
       <div class="d-acts">${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.urlLabel || "Open the source")}${ico("out")}</a>` : ""}
-        ${ll ? `<button type="button" class="btn" data-act="showmap">${ico("pin")}Show on the map</button>` : ""}${c.region && !c.front ? `<button type="button" class="btn" data-act="page" data-v="region:${esc(c.region)}">${esc(A.regionName(c.region))}</button>` : ""}${c.classic ? `<button type="button" class="btn" data-act="classic">Open Classic</button>` : ""}</div>`;
+        ${ll ? `<button type="button" class="btn" data-act="showmap">${ico("pin")}Show on the map</button>` : ""}${c.region && !c.front ? `<button type="button" class="btn" data-act="page" data-v="region:${esc(c.region)}">${esc(A.regionName(c.region))}</button>` : ""}${c.classic ? `<button type="button" class="btn" data-act="classic">Open Classic</button>` : ""}</div></div>`;
   }
   function renderDetail() {
     const el = $("detail");

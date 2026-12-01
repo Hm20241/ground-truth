@@ -136,7 +136,7 @@ check(o["ago"] == ["17 min ago", "2 h 5 min ago", "–"], "time-since wording (%
 # ---------- video (1.11.0): every place an item is drawn shows its video through GTMedia ----------
 HTML = read("web/floor.html")
 check("WF.hasVid = (item)" in MAP and "window.GTMedia.has(item)" in MAP and "window.GTMedia.html(item" in MAP, "map.js reads video through window.GTMedia, guarded for when it is absent")
-check('"Open the source", p)' in MAP and '<p class="vidl">▶ Video</p>${vid(item)}' in MAP, "a map popup shows a '▶ Video' label and the click-to-play block")
+check('"Open the source", p, false)' in MAP and '<p class="vidl">▶ Video</p>${vid(item)}' in MAP, "a map popup shows a '▶ Video' label and the click-to-play block")
 check(all(("media: " + v + ".media, kind: \"" + k + "\"") in PANELS for v, k in (("p", "pin"), ("i", "wire"), ("i", "tg"), ("i", "ukmto"), ("i", "cyber"), ("p", "quake"), ("p", "hazard"), ("i", "official"), ("i", "embassy"))) and "media: i.media, kind: n" in PANELS, "every log-entry maker carries `media` through")
 check("WF.vid(i, true)" in BOARD and '<span class="vidl">▶ Video</span>' in BOARD, "a Log row labels a video '▶ Video' in words and draws the compact player")
 check('data-vid="1"' in BOARD and "▶ Has video" in BOARD and "(!S.vid || WF.hasVid(i))" in BOARD and "d.vid" in BOARD and "vid: false" in CORE, "the Log has a 'Has video' filter chip, shown only when an entry has a video")
@@ -144,6 +144,14 @@ check("tk-v" in BOARD and '▶<span class="sr"> Video</span>' in BOARD, "the tic
 check("WF.vid(i, true)" in PANELS and "▶ Video" in PANELS, "panels listing items (Official statements, embassy alerts, newest pin per theatre) show the video or its label")
 check(".le .tx .gtm { position: relative; z-index: 2; }" in CSS, "the player sits above the Log row's whole-row link")
 check(re.search(r"youtube|vimeo", JS + CSS, re.I) is None, "the Floor never names a video host: media.js loads nothing until the click")
+# ---------- video-only posts (1.13.0) ----------
+check("WF.ic = (item)" in MAP and "window.GTMedia.itemClass" in MAP and "WF.tc = (item)" in MAP and "window.GTMedia.textClass" in MAP and "WF.tw = " in MAP, "map.js has guarded helpers over GTMedia.itemClass/textClass (empty when GTMedia is absent)")
+check('<div class="pop${WF.ic(item)}"><h3 class="${WF.tc(item).trim()}">' in MAP and "words === false" in MAP and 'p, false); };' in MAP, "a map popup marks its container and its title/summary, never the source line, video label or link")
+check('<li class="le s${i.sev}${WF.ic(i)}">' in BOARD and "WF.tc(i)" in BOARD and '<span class="sum${WF.tc(i)}">' in BOARD, "a Log row marks the row and only the title and summary words")
+check('class="srcl"' in BOARD and "u && WF.ic(i)" in BOARD, "a video post keeps a link to its source in the meta line when the words are hidden")
+check('tk-t${WF.tc(i)}' in BOARD and BOARD.count("${WF.ic(i)}") >= 3, "the ticker marks its entry and its words")
+check("WF.tw(n, esc(n.title))" in PANELS and "WF.tw(i, esc(i.title))" in PANELS and PANELS.count("WF.ic(") >= 3 and 'class="tile${t.cls' in PANELS, "panel lists mark the post words and their row or tile")
+check(re.search(r"kind: \"tg\"", PANELS) is not None and 'media: i.media, kind: "wire"' in PANELS, "the Telegram and wire log entries keep the kind/url/media fields GTMedia.isPost reads")
 check(HTML.index("media.js") < HTML.index("themes/floor/core.js"), "media.js loads before the Floor's own scripts")
 
 print("test_173_floor: %d checks passed" % ok)

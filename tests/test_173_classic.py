@@ -120,4 +120,10 @@ check(W.count("vid(x, { compact: true })") >= 3, "Wire list rows, Telegram rows 
 with open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8") as fh:
     check('src="media.js' in fh.read(), "index.html loads media.js")
 
+# ---------- 1.13.0: video-only posts, the Classic theme marks the container and the post text ----------
+check("GTMedia.itemClass(o)" in APP and "GTMedia.textClass(o)" in APP, "app.js has guarded itemClass/textClass helpers")
+check(APP.count("${ic(") >= 4 and APP.count("${tc(") >= 4, "app.js marks the popup, pin row, stream row and Brief headline")
+check("GTMedia.itemClass(o)" in W and "GTMedia.textClass(o)" in W, "ext/wire.js uses GTMedia.itemClass and textClass")
+check(W.count("ic(x)") >= 3 and W.count("tc(x)") >= 4, "Wire rows, Telegram rows and the country popup are marked")
+
 print("ok: %d checks" % ok)

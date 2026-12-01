@@ -92,6 +92,7 @@
   var mounted = [];            // placeholders that currently hold a real embed
   function setLive(ph, on) { if (ph && ph.classList) ph.classList[on ? "add" : "remove"]("gtm-live"); }
   function fallback(ph, openUrl) {
+    removeBar(ph);
     ph.className = "gtm-ph gtm-plain" + (ph.classList.contains("gtm-compact") ? " gtm-compact" : "");
     ph.style.aspectRatio = "";
     ph.innerHTML = '<p class="gtm-err">This video could not be played here.' + (openUrl ? ' <a href="' + esc(openUrl) + '" target="_blank" rel="noopener noreferrer">Open at the source</a>' : "") + "</p>";
@@ -122,6 +123,26 @@
     v.addEventListener("loadedmetadata", function () { if (v.videoWidth && v.videoHeight) ph.style.aspectRatio = v.videoWidth + " / " + v.videoHeight; });
     ph.innerHTML = ""; ph.appendChild(v);
     ph.classList.add("gtm-on"); st.state = "on"; mounted.push(ph);
+    addBar(ph, v);
+  }
+  // 1.13.0: an always-visible playback bar under every file video (the browser's own controls fade out while playing and on phones).
+  function fmt(t) { if (!isFinite(t) || t < 0) return "0:00"; t = Math.floor(t); var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return (h ? h + ":" + (m < 10 ? "0" : "") + m : m) + ":" + (x < 10 ? "0" : "") + x; }
+  M.logic.fmt = fmt;
+  function removeBar(ph) { if (ph && ph.__gtmBar) { if (ph.__gtmBar.parentNode) ph.__gtmBar.parentNode.removeChild(ph.__gtmBar); ph.__gtmBar = null; } }
+  function addBar(ph, v) {
+    removeBar(ph);
+    var bar = document.createElement("div"); bar.className = "gtm-bar" + (ph.classList.contains("gtm-compact") ? " gtm-compact" : "");
+    var r = document.createElement("input"); r.type = "range"; r.className = "gtm-seek"; r.min = "0"; r.max = "1000"; r.value = "0"; r.step = "1"; r.setAttribute("aria-label", "Seek in video");
+    var t = document.createElement("span"); t.className = "gtm-time"; t.textContent = "0:00 / 0:00"; t.setAttribute("aria-hidden", "true");
+    bar.appendChild(r); bar.appendChild(t);
+    var drag = false;
+    function paint() { var d = v.duration; if (!drag) r.value = isFinite(d) && d > 0 ? String(Math.round(v.currentTime / d * 1000)) : "0"; r.style.setProperty("--gtm-pos", (r.value / 10) + "%"); t.textContent = fmt(v.currentTime) + " / " + (isFinite(v.duration) ? fmt(v.duration) : "0:00"); r.setAttribute("aria-valuetext", t.textContent); }
+    ["timeupdate", "loadedmetadata", "durationchange", "seeked", "ended"].forEach(function (e) { v.addEventListener(e, paint); });
+    r.addEventListener("input", function () { drag = true; var d = v.duration; if (isFinite(d) && d > 0) { v.currentTime = r.value / 1000 * d; } paint(); });
+    r.addEventListener("change", function () { drag = false; paint(); });
+    r.addEventListener("pointerup", function () { drag = false; });
+    if (ph.parentNode) ph.parentNode.insertBefore(bar, ph.nextSibling);
+    ph.__gtmBar = bar; paint();
   }
   function mountYoutube(ph) {
     var id = ph.getAttribute("data-gtm-id"), st = ph.__gtm;
@@ -190,6 +211,7 @@
   function unmount(ph) {
     var i = mounted.indexOf(ph); if (i >= 0) mounted.splice(i, 1);
     var vid = ph.querySelector("video");
+    removeBar(ph);
     ph.innerHTML = ph.__gtmOrig || ""; ph.className = ph.className.replace(/\s*gtm-(on|onframe|live)\b/g, ""); ph.style.aspectRatio = "";
     if (vid) { try { vid.removeAttribute("src"); vid.load(); } catch (e) { /* ignore */ } }
     ph.__gtm = { state: "" };
@@ -234,7 +256,9 @@
   function injectCss() {
     if (cssDone || document.getElementById("gt-media-css")) { cssDone = true; return; } cssDone = true;
     var s = document.createElement("style"); s.id = "gt-media-css";
-    s.textContent = ".gtm{margin:6px 0 2px}.gtm-plainlink{margin:2px 0}" +
+    s.textContent = ".gtm-bar{display:flex;align-items:center;gap:10px;max-width:560px;margin:2px 0 8px}.gtm-bar.gtm-compact{max-width:320px}.gtm-seek{flex:1 1 auto;min-width:0;height:28px;margin:0;accent-color:currentColor;cursor:pointer}.gtm-time{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.8}" +
+      ".gtm-hide-text .gtm-vid-item .gtm-text{display:none!important}.gtm-textbtn{position:fixed;left:12px;bottom:12px;z-index:99990;font:600 12px/1.2 system-ui,-apple-system,sans-serif;padding:8px 12px;border-radius:999px;border:1px solid #3a4148;background:#15181b;color:#eef0f2;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35);opacity:.92}.gtm-textbtn:hover,.gtm-textbtn:focus-visible{opacity:1}" +
+      ".gtm{margin:6px 0 2px}.gtm-plainlink{margin:2px 0}" +
       ".gtm-link{display:inline-flex;gap:4px;align-items:center;font:600 12.5px/1.3 system-ui,-apple-system,sans-serif;color:inherit;text-decoration:underline;cursor:pointer;opacity:.85}.gtm-link:hover,.gtm-link:focus-visible{opacity:1}.gtm-ext{font-weight:400;opacity:.7}" +
       ".gtm-ph{box-sizing:border-box;width:100%;max-width:560px;aspect-ratio:16/9;margin:6px 0;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:rgba(128,128,128,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;text-align:center;padding:8px}" +
       ".gtm-ph-label{font:600 12px/1 system-ui,-apple-system,sans-serif;opacity:.65;letter-spacing:.04em;text-transform:uppercase}" +
@@ -289,5 +313,44 @@
       }).observe(document.documentElement, { childList: true, subtree: true });
     }
   }
+
+  // ---- video-only posts (1.13.0): Telegram and X posts are often in another language, so a post that has a video can show just the video ----
+  // Themes mark the post's text element with GTMedia.textClass(item) and its container with GTMedia.itemClass(item). One setting
+  // (localStorage gt.media.hideText, default hidden) hides the marked text on every theme at once through a body class, no repaint;
+  // a small toggle in the corner of the page brings the text back. Items without a video, and every other source, are never touched.
+  var POST_HOST = /^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com|t\.me)\//i;
+  M.isPost = function (item) {
+    if (!item || typeof item !== "object" || !M.has(item)) return false;
+    var k = String(item.kind || item.type || item.src || item.source_kind || "").toLowerCase();
+    if (k === "telegram" || k === "tg" || k === "x" || k === "twitter") return true;
+    var u = [item.url, item.link, item.href, item.permalink].filter(function (v) { return typeof v === "string"; });
+    for (var i = 0; i < u.length; i++) if (POST_HOST.test(u[i])) return true;
+    return false;
+  };
+  M.itemClass = function (item) { return M.isPost(item) ? " gtm-vid-item" : ""; };
+  M.textClass = function (item) { return M.isPost(item) ? " gtm-text" : ""; };
+  M.hideText = function () { try { return window.localStorage.getItem("gt.media.hideText") !== "0"; } catch (e) { return true; } };
+  M.setHideText = function (on) { try { window.localStorage.setItem("gt.media.hideText", on ? "1" : "0"); } catch (e) { /* private mode */ } applyPref(); };
+  function applyPref() {
+    if (!document.body) return;
+    var on = M.hideText();
+    document.body.classList.toggle("gtm-hide-text", on);
+    var b = document.getElementById("gtm-textbtn");
+    if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Video posts: text hidden. Show text" : "Video posts: text shown. Hide text"; }
+  }
+  function textToggle() {
+    var has = !!document.querySelector(".gtm-vid-item"), b = document.getElementById("gtm-textbtn");
+    if (has && !b) {
+      injectCss();
+      b = document.createElement("button"); b.type = "button"; b.id = "gtm-textbtn"; b.className = "gtm-textbtn";
+      b.addEventListener("click", function () { M.setHideText(!M.hideText()); });
+      document.body.appendChild(b); applyPref();
+    } else if (!has && b) b.remove();
+  }
+  M.logic.isPost = M.isPost;
+  (function wirePref() {
+    function go() { if (!document.body || typeof MutationObserver === "undefined") return; applyPref(); var t = null; new MutationObserver(function () { clearTimeout(t); t = setTimeout(textToggle, 200); }).observe(document.body, { childList: true, subtree: true }); textToggle(); }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+  })();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

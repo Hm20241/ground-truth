@@ -163,4 +163,13 @@ else:
     check(o["firedAfterThrow"] and o["buildErrorLogged"], "a build that throws is logged and the data event still fires")
     check(o["front"] and o["front"][0][0] == 4 and o["front"][0][1] == 4 and o["front"][0][2] == [[30, 48], [32, 48]] and o["noErrors"], "the front count keeps pins within 75 km and no others: %s" % o["front"])
 
+
+# video-only posts: the marks that let web/media.js hide a post's own words
+_ui = read("web/themes/atlas/ui.js")
+check("GTMedia.itemClass(e)" in _ui and "GTMedia.textClass(e)" in _ui and "${gi(e).trim()}" in _ui and "d-wrap${gi(c)}" in _ui, "atlas marks row and detail container and text with the media helpers")
+check('class="r-title${gt(e)}">${esc(e.title)}' in _ui and 'class="d-sum${gt(c)}"' in _ui and 'class="d-title${gt(c)}"' in _ui, "atlas row title, detail title and summary carry the text class")
+check("window.GTMedia ?" in _ui, "atlas helper calls are guarded")
+check(_ui.count("d-wrap") == 1 and "</div></div>`;" in _ui, "atlas detail wrapper is closed")
+check('r-meta">${metaOf(e)}' in _ui, "atlas meta line is not marked as text")
+
 print("test_173_atlas: %d checks passed" % ok)

@@ -316,7 +316,7 @@
     pop = new maplibregl.Popup({ maxWidth: "320px", className: "gtpop", offset: 12 }).setLngLat(ll).setHTML(html).addTo(map);
   }
   const link = (u, t) => (G.httpUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : "");
-  const card = (kick, title, lines, more) => `<div class="pc"><p class="pc-k">${kick}</p><h4>${esc(title)}</h4>${lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}${more ? `<p class="pc-l">${more}</p>` : ""}</div>`;
+  const card = (kick, title, lines, more, item) => `<div class="pc${item && window.GTMedia ? window.GTMedia.itemClass(item) : ""}"><p class="pc-k">${kick}</p><h4${item && window.GTMedia ? ` class="${window.GTMedia.textClass(item).trim()}"` : ""}>${esc(title)}</h4>${lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}${more ? `<p class="pc-l">${more}</p>` : ""}</div>`;
   function eventCard(id) {
     const f = ((S.events || {}).features || []).find((x) => x.properties.id === id); if (!f) return null;
     const p = f.properties, place = p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, from = G.pinSource(p);
@@ -325,7 +325,7 @@
         p.ts_ms ? (p.ts_source === "date" ? `${esc(G.dayOnly(p.ts_ms))} (date only)` : `${esc(G.when(p.ts_ms))} ${G.zlabel()} (${esc(G.ago(p.ts_ms))})`) : "No time given",
         // a pin from one of the other sources names it, with its credit; none means the source map
         from ? `<span class="muted">From ${esc(from)}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>` : ""],
-      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`) + (window.GTMedia ? window.GTMedia.html(p) : "")) };
+      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`) + (window.GTMedia ? window.GTMedia.html(p) : ""), p) };
   }
   function frontCard(f) {
     const [label, , , what] = KIND[f.kind], l = f.last;

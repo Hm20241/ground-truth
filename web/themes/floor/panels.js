@@ -13,7 +13,7 @@
     return `<${tag} class="row${r.cls ? " " + r.cls : ""}"${tag === "button" ? ' type="button"' : ""}${r.attrs ? " " + r.attrs : ""}><span class="lead">${r.lead || ""}</span><span class="nm${r.wrap ? " wrap" : ""}"><b>${r.name}</b>${r.sub ? `<span>${r.sub}</span>` : ""}</span><span class="val${r.two ? " two" : ""}">${r.val == null ? "" : r.val}${r.small ? `<small>${r.small}</small>` : ""}</span></${tag}>`; };
   const colhead = (a, b, c) => `<div class="colhead"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
   const tile = (t) => { const tag = t.tag || "div";
-    return `<${tag} class="tile"${tag === "button" ? ' type="button"' : ""}${t.attrs ? " " + t.attrs : ""}><span class="k">${t.st ? `<i class="dot ${t.st}"></i>` : ""}${esc(t.k)}</span><b>${t.b}${t.unit ? ` <small>${esc(t.unit)}</small>` : ""}</b><span class="s">${t.s || ""}</span></${tag}>`; };
+    return `<${tag} class="tile${t.cls ? " " + t.cls : ""}"${tag === "button" ? ' type="button"' : ""}${t.attrs ? " " + t.attrs : ""}><span class="k">${t.st ? `<i class="dot ${t.st}"></i>` : ""}${esc(t.k)}</span><b>${t.b}${t.unit ? ` <small>${esc(t.unit)}</small>` : ""}</b><span class="s">${t.s || ""}</span></${tag}>`; };
   const tiles = (list) => `<div class="tiles">${list.map(tile).join("")}</div>`;
   // the button's data-act="classic" calls GTTheme.go("classic") (board.js)
   // `feeds`: the status feeds Classic draws it from. When this copy carries none of them, Classic has nothing to
@@ -77,7 +77,7 @@
       return row({ tag: "button", attrs: `data-th="${k}" data-k="th-${k}" aria-pressed="${WF.S.theatre === k}" aria-label="${esc(WF.tname(k))}: level ${lvl == null ? "not given" : lvl + " of 10, " + levelWord(lvl)}${tr ? ", " + esc(tr) : ""}; ${nf(by[k] || 0)} pins in 24 hours"`,
         lead: lead.lv(lvl == null ? "–" : lvl, levelSt(lvl), lvl == null ? "No analyst reading" : `Analyst level ${lvl} of 10: ${levelWord(lvl)}`),
         name: esc(WF.tname(k)) + (tr === "rising" ? ' <span class="muted" title="rising">▲</span>' : /eas|fall/.test(tr) ? ' <span class="muted" title="easing">▼</span>' : ""),
-        sub: n ? `${esc(WF.dayOnly(n) ? WF.dayText(n.ts_ms) : WF.agoShort(n.ts_ms))} · ${WF.hasVid(n) ? "▶ Video · " : ""}${esc(n.title)}` : "No pin in this theatre", val: nf(by[k] || 0) }); };
+        sub: n ? `${esc(WF.dayOnly(n) ? WF.dayText(n.ts_ms) : WF.agoShort(n.ts_ms))} · ${WF.hasVid(n) ? "▶ Video · " : ""}${WF.tw(n, esc(n.title))}` : "No pin in this theatre", cls: n ? WF.ic(n).trim() : "", val: nf(by[k] || 0) }); };
     return { title: "Theatres", right: `<button type="button" class="chip" data-th="global" data-k="th-global" aria-pressed="${WF.S.theatre === "global"}" title="Show every theatre on the map and in the log">All theatres${D.events ? " · " + nf(ps.n24) : ""}</button>`,
       html: WF.wait(["events"]) || colhead(`<span title="The analyst's 0 to 10 reading: 7 and up active, 4 to 6 elevated, under 4 normal">Level</span>`, "Theatre, newest pin", "Pins 24 h") + keys.map(one).join("") };
   }
@@ -201,7 +201,7 @@
   function offA() {
     const its = ((D.official || {}).items || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, WF.S.wall ? 6 : 14);
     return { title: "Official statements", right: D.official ? `${nf((D.official.items || []).length)} newest` : "",
-      html: WF.wait(["official"]) || its.map((i) => row({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener"` : "", cls: "doc", lead: "", wrap: true, name: esc(i.title), sub: `${esc(i.source)} · ${esc(dateText(i.date))}${WF.hasVid(i) ? " · ▶ Video" : ""}`, val: "" }) + WF.vid(i, true)).join("") };
+      html: WF.wait(["official"]) || its.map((i) => row({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener"` : "", cls: "doc" + WF.ic(i), lead: "", wrap: true, name: WF.tw(i, esc(i.title)), sub: `${esc(i.source)} · ${esc(dateText(i.date))}${WF.hasVid(i) ? " · ▶ Video" : ""}`, val: "" }) + WF.vid(i, true)).join("") };
   }
   function offB() {
     const ta = (D.summary || {}).travel_advisories || {}, up = ta.updated_14d_level3plus || [], ch = ta.level_changes || [];
@@ -215,7 +215,7 @@
     const em = (D.alerts || {}).embassy || {}, c = em.counts || {}, its = (em.items || []).slice().sort((a, b) => b.t - a.t).slice(0, 2);
     return { title: "US embassy alerts", right: "",
       html: WF.wait(["alerts"]) || (gone("embassy") ? note(NOC) : "") || tiles([{ st: c["24h"] ? "amber" : "green", k: "Last 24 h", b: nf(c["24h"]), s: "" }, { k: "Last 72 h", b: nf(c["72h"]), s: "" },
-        ...its.map((i) => ({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener" style="text-decoration:none"` : "", k: WF.ago(i.t * 1000), b: `<span style="font-size:1rem;line-height:1.3;display:block">${WF.hasVid(i) ? "▶ Video · " : ""}${esc(i.title)}</span>`, s: "" }))]) + its.map((i) => WF.vid(i, true)).join("") };
+        ...its.map((i) => ({ tag: WF.url(i.url) ? "a" : "div", attrs: WF.url(i.url) ? `href="${esc(WF.url(i.url))}" target="_blank" rel="noopener" style="text-decoration:none"` : "", k: WF.ago(i.t * 1000), b: `<span style="font-size:1rem;line-height:1.3;display:block">${WF.hasVid(i) ? "▶ Video · " : ""}${WF.tw(i, esc(i.title))}</span>`, s: "", cls: WF.ic(i).trim() }))]) + its.map((i) => WF.vid(i, true)).join("") };
   }
 
   WF.BOARDS = {

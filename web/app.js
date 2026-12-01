@@ -61,6 +61,8 @@
   // 1.11.0: video attachments. GTMedia (media.js) draws a click-to-play button block for an item that carries `media`
   // and loads nothing from the video's host until the reader clicks. vid() is "" without media or without media.js.
   const vid = (o, opts) => { try { return window.GTMedia && o ? window.GTMedia.html(o, opts) : ""; } catch (err) { return ""; } };
+  const ic = (o) => { try { return window.GTMedia && o ? window.GTMedia.itemClass(o) : ""; } catch (err) { return ""; } };
+  const tc = (o) => { try { return window.GTMedia && o ? window.GTMedia.textClass(o) : ""; } catch (err) { return ""; } };
   const hasVid = (o) => { try { return !!(window.GTMedia && o && window.GTMedia.has(o)); } catch (err) { return false; } };
   const VID_BADGE = '<span class="badge vid" title="This item has a video">▶ Video</span>';
   const api = (p) => fetch("api/" + p, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((j) => (netMark(true, p, j), j), (e) => (netMark(false), Promise.reject(e)));  // 1.4.0: each reply feeds the header's live light
@@ -542,14 +544,14 @@
     if (p.thermal) extra += `<div class="post">🛰 <b>Satellite thermal corroboration:</b> ${esc(p.thermal.n)} VIIRS detection(s) within ${esc(p.thermal.nearest_km)} km, max FRP ${esc(p.thermal.max_frp)} MW, first ${esc(when(p.thermal.first))}.</div>`;
     if (p.ukmto) extra += `<div class="post">⚓ <b>UKMTO incidents within 60 km:</b> ${p.ukmto.map((u) => `#${esc(u.num)} ${esc(u.type)} (${esc(u.date)})`).join(", ")}</div>`;
     // 1.5.0: no "Load post text" on the public copy: GitHub Pages has no api/xpost, so the button could only fail
-    const html = `<div class="pop"><h5>${esc(p.title)}</h5>
+    const html = `<div class="pop${ic(p)}"><h5 class="${tc(p).trim()}">${esc(p.title)}</h5>
       <div class="meta">${glyphOf(p) ? `<img class="glico" src="${glyphUrl(glyphOf(p), cat[1])}" alt="">` : `<span style="color:${cat[1]}">●</span>`} ${esc(cat[0])}${!p.source && p.icon_label && p.icon_label !== "Other" ? ` · map pin: ${esc(p.icon_label)}` : ""} · ${p.ts_ms ? (p.ts_source === "date" ? fmtDay(p.ts_ms) + " (day only)" : fmtD(p.ts_ms) + " " + fmtT(p.ts_ms) + (p.ts_source === "batch-estimate" ? " (est.)" : "") + " · " + ago(p.ts_ms)) : "undated"} · ${esc(where || (THEATRES[p.theatre] || [p.theatre])[0])}</div>
       ${p.graphic >= 4 ? `<div class="stale">Warning: the linked footage is graphic (${esc(p.source_label || "source")} level ${p.graphic} of 5).</div>` : ""}
       <div>${({ x: "𝕏", reddit: "Reddit", telegram: "Telegram" })[p.platform] || "Web"}${p.handle ? ` · <b>${esc(p.handle)}</b>` : ""} · ${p.link_private || !p.url ? `<span class="muted">${p.url ? "private channel link (members only)" : "no source link"}</span>` : `<a href="${esc(p.url)}" target="_blank" rel="noopener">Open source ↗</a>`}</div>
       ${extra}
       ${aiNote(S.ai.ev[p.id])}
       ${p.platform === "x" && !PUBLIC ? `<div id="xpost"><button id="loadpost">Load post text</button></div>` : ""}
-      ${p.description ? `<div class="post">${esc(p.description)}</div>` : ""}
+      ${p.description ? `<div class="post${tc(p)}">${esc(p.description)}</div>` : ""}
       ${vid(p)}
       <div class="muted small" style="margin-top:6px">${p.source ? `From ${esc(p.source_label || p.source)}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""} Category auto-assigned.` : "Single-curator report, unverified. Category auto-assigned."}</div></div>`;
     showPopup(lngLat || f.geometry.coordinates, html);
@@ -1177,7 +1179,7 @@
   const feedOff = new Set((() => { try { return JSON.parse(localStorage.getItem("gt-feed-off") || "[]"); } catch (err) { return []; } })());
   // country -> [theatre, lon, lat, name], from tools/build_theatres.py (the server's own placement rule)
   let TH = { a3: {}, a2: {}, names: {} };
-  fetch("geo/theatres.json?v=1.12.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.13.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
   function country(k) {
     if (!k) return null;
     const s = String(k).trim(), u0 = s.toUpperCase();  // ISO-3, ISO-2, or a name ("Côte d’Ivoire", "Mexico Travel Advisory")
@@ -1382,8 +1384,8 @@
       if (i.pop) { try { i.pop(); shown = true; } catch (err) { /* the map layer is not drawn yet */ } }
       if (!shown) {  // a stream without its own popup: a plain one, so "View on map" always opens the item
         const u = linkUrl(i.url);
-        showPopup(i.ll, `<div class="pop"><h5>${esc(i.title)}</h5><div class="meta">${esc(i.label || "")} · ${esc(when(i.ts))}</div>`
-          + `${i.text ? `<div class="small">${esc(i.text)}</div>` : ""}${vid(i)}${u ? `<div><a href="${esc(u)}" target="_blank" rel="noopener">Open the source ↗</a></div>` : ""}</div>`);
+        showPopup(i.ll, `<div class="pop${ic(i)}"><h5 class="${tc(i).trim()}">${esc(i.title)}</h5><div class="meta">${esc(i.label || "")} · ${esc(when(i.ts))}</div>`
+          + `${i.text ? `<div class="small${tc(i)}">${esc(i.text)}</div>` : ""}${vid(i)}${u ? `<div><a href="${esc(u)}" target="_blank" rel="noopener">Open the source ↗</a></div>` : ""}</div>`);
       }
     } else {
       const id = r.pin.properties.id, f = (S.events || { features: [] }).features.find((x) => x.properties.id === id) || r.pin;
@@ -1484,7 +1486,7 @@
       + (p.ts_ms ? `<span class="ag">${day ? "date only" : ago(p.ts_ms)}</span>` : "");
     const bar = titleBar(ks, p.country_name ? ["", p.country_name] : sea ? ["🌊", sea] : ["🌐", thName(p.theatre) || "Global"], catName, when);
     const where = named ? sea : "";
-    return `<li data-id="${esc(p.id)}" style="--c:${c}">${bar}<div class="t">${esc(p.title)}</div><div class="m">
+    return `<li class="${ic(p).trim()}" data-id="${esc(p.id)}" style="--c:${c}">${bar}<div class="t${tc(p)}">${esc(p.title)}</div><div class="m">
       ${where ? `<span>${esc(where)}</span>` : ""}<span>${esc(p.handle || "")}</span>${p.source ? `<span class="badge src">${esc(p.source_label || p.source)}</span>` : ""}
       ${p.ts_source === "batch-estimate" ? '<span class="badge est">time est.</span>' : ""}
       ${hasVid(p) ? VID_BADGE : ""}${p.thermal ? '<span class="badge th">thermal ✓</span>' : ""}${p.ukmto ? '<span class="badge uk">UKMTO nearby</span>' : ""}${sigBadge(S.ai.ev[p.id])}${VM_BTN}</div>${vid(p, { compact: true })}</li>`;
@@ -1499,7 +1501,7 @@
     const ks = i.cn || [], nm = new Set(ks.map((k) => k.name));  // 1.4.0: a where that only lists the bar's countries is dropped
     const where = i.where && !String(i.where).split(/\s*,\s*/).every((w) => nm.has(w)) ? i.where : "";
     const when = `<span class="time" data-ts="${i.day ? dayAt(i.ts) : i.ts}"${i.day ? ' data-day="1" title="Date only: the day as the source gives it, in its own calendar"' : ` title="${esc(altTime(i.ts) + aheadNote(i.ahead))}"`}>${i.day ? fmtDay(i.ts) : fmtD(i.ts) + " " + fmtT(i.ts)}</span><span class="ag">${i.day ? "date only" : ago(i.ts)}</span>`;
-    return `<li class="sx${i.ll ? "" : " nl"}" data-sx="${n}" style="--c:${c}">${titleBar(ks, ["🌐", thName(i.th) || "Global"], cat ? cat[0] : g[0], when)}<div class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div><div class="m">
+    return `<li class="sx${i.ll ? "" : " nl"}${ic(i)}" data-sx="${n}" style="--c:${c}">${titleBar(ks, ["🌐", thName(i.th) || "Global"], cat ? cat[0] : g[0], when)}<div class="t${tc(i)}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div><div class="m">
       ${where ? `<span>${esc(where)}</span>` : ""}
       <span class="badge src" style="border-color:${(FG[i.group] || FG.map)[1]}">${esc(i.label)}</span>${i.badge ? `<span class="badge">${esc(i.badge)}</span>` : ""}${trTag(i)}${hasVid(i) ? VID_BADGE : ""}${i.ll ? VM_BTN : ""}</div>${vid(i, { compact: true })}</li>`;
   }
@@ -1928,7 +1930,7 @@
         <div class="row"><span><b>${nf(t.count)}</b> events</span><span><b>${nf(t.last_24h)}</b> in 24h</span><span><b>${nf(t.thermal)}</b> thermal ✓</span></div>
         <div class="row">Mostly: ${(t.top_categories || []).map((c) => `${esc((CATS[c.category] || CATS.other)[0])} (${nf(c.n)})`).join(", ")}</div>
         <div class="row">Hotspots: ${(t.hotspots || []).map((h) => `${esc(h.place)} (${nf(h.n)})`).join(", ")}</div>
-        <ul>${(t.headlines || []).map((h) => { const u = linkUrl(h.url); return `<li>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h.title)}</a>` : esc(h.title)} <span class="muted small">${esc(when(h.ts))} · ${esc(h.handle || "")}</span>${hasVid(h) ? " " + VID_BADGE : ""}${vid(h, { compact: true })}</li>`; }).join("")}</ul></div>`).join("");
+        <ul>${(t.headlines || []).map((h) => { const u = linkUrl(h.url); return `<li class="${ic(h).trim()}"><span class="${tc(h).trim()}">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h.title)}</a>` : esc(h.title)}</span> <span class="muted small">${esc(when(h.ts))} · ${esc(h.handle || "")}</span>${hasVid(h) ? " " + VID_BADGE : ""}${vid(h, { compact: true })}</li>`; }).join("")}</ul></div>`).join("");
     }).catch((err) => {  // 1.7.3: a failed or malformed reply no longer leaves the tab blank; the next redraw tries again
       if (err instanceof Error) console.error("Brief", err);
       const el = $("tab-brief"); if (el && !el.querySelector(".card")) el.innerHTML = `<div class="card"><h4>Situation picture</h4><div class="muted">The brief did not load. It is tried again at the next refresh.</div></div>`;

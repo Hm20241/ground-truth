@@ -293,12 +293,12 @@
     const src = e.src === "pin" ? (o.full ? `Event map${e.place ? ", " + esc(e.place) : ""} · ${from}` : esc(e.place || "Event map") + (e.from ? " · " + esc(e.from) : "")) + (e.day ? " · date only" : "") : `${SRC[e.src]} · ${esc(e.srcLabel)}`;
     const time = e.day ? `<time class="e-time day" datetime="${new Date(e.day).toISOString().slice(0, 10)}">${esc(dayOnly(e.day))}</time>`
       : `<time class="e-time" datetime="${new Date(e.ts).toISOString()}">${o.date && dayKey(e.ts) !== dayKey(Date.now()) ? `<span>${esc(fmtShort(e.ts))}</span> ` : ""}${fmtTime(e.ts)}</time>`;
-    return `<article class="entry${isNew ? " isnew" : ""}" data-id="${esc(e.id)}">
+    return `<article class="entry${isNew ? " isnew" : ""}${window.GTMedia ? window.GTMedia.itemClass(e) : ""}" data-id="${esc(e.id)}">
       ${time}
       <div class="e-body">
         <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${esc(kick || SRC[e.src])}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
-        <h3 class="e-title">${title}</h3>
-        ${o.full && e.summary ? `<p class="e-sum">${esc(e.summary)}</p>` : ""}
+        <h3 class="e-title${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${title}</h3>
+        ${o.full && e.summary ? `<p class="e-sum${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${esc(e.summary)}</p>` : ""}
         ${vid && !o.wall ? window.GTMedia.html(e, o.full ? null : { compact: true }) : ""}
         <p class="e-src">${src}${e.ll ? ` · <button type="button" class="linkbtn" data-show="${esc(e.pid)}">Show on the map</button>` : ""}</p>
       </div></article>`;

@@ -1,11 +1,17 @@
-// Ground Truth video attachments (1.11.0). Any feed item can carry `media`: a list of
-//   { type: "video", kind: "file" | "youtube" | "link", url, id?, mime?, title?, source? }
-// kind "file"    : url is a directly playable video file (mp4, webm, mov, or HLS m3u8 where the browser can play it)
-// kind "youtube" : id is the 11-character video id (url optional); plays in a youtube-nocookie.com frame
-// kind "link"    : a video that lives on a page we cannot embed (X, Reddit, Telegram, TikTok...): a "Watch on <host>" link
-// Privacy: nothing from the video's host is requested until the reader clicks. No poster images, no preloading.
-// Themes only call GTMedia.html(item) where they draw an item; this file wires the clicks for the whole page by itself.
-//   GTMedia.html(item, opts)   -> html string ("" when the item has no usable video). opts: { compact: true } for a one-line button
+// Ground Truth video attachments (1.12.0). Any feed item can carry `media`: a list of
+//   { type: "video", kind: "file" | "youtube" | "link", url, id?, mime?, title?, source?, poster? }
+// kind "file"    : url is a directly playable video file (mp4, webm, mov, or HLS m3u8 where the browser can play it).
+//                  Drawn as a real <video controls preload="metadata"> with its poster (or a first-frame preview via #t=0.1).
+// kind "youtube" : id is the 11-character video id. Drawn as a thumbnail with a play button; the reader's click on it
+//                  swaps in the youtube-nocookie.com frame.
+// kind "link"    : a video on a page. X posts are resolved through our own api/xpost (queue of 3) into a file embed;
+//                  Telegram, Reddit and TikTok posts get their own embed frame; anything else stays a "Watch on <host>" link.
+// NOTHING AUTOPLAYS. Only one <video> plays at a time. html() returns cheap placeholders (fixed-aspect box, a label and the
+// "Watch on" link, which is also the no-script fallback); one IntersectionObserver mounts the real embed when a placeholder
+// nears the viewport and one MutationObserver picks up placeholders that themes add later.
+// `.gtm-live` marks an embed's container only while its video is playing, or from the moment a YouTube frame is activated or the reader clicks into a Telegram/Reddit/TikTok
+// frame is activated until it is removed. Themes test for it to avoid repainting a list under a playing video.
+//   GTMedia.html(item, opts)   -> html string ("" when the item has no usable video). opts: { compact: true } for lists (320px)
 //   GTMedia.list(item)         -> the cleaned media list (invalid entries dropped, kind inferred)
 //   GTMedia.has(item)          -> true when the item has at least one usable video
 // Pure helpers (no DOM) are on GTMedia.logic for tests.
@@ -13,6 +19,7 @@
   "use strict";
   var M = window.GTMedia = {};
   var FILE_RE = /\.(mp4|m4v|webm|mov|ogv)(\?|#|$)/i, HLS_RE = /\.m3u8(\?|#|$)/i, YT_ID = /^[A-Za-z0-9_-]{11}$/;
+  var MAX_MOUNTED = 40, MAX_LOOKUPS = 3, ROOT_MARGIN = "300px 0px";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function safeUrl(u) { u = String(u || "").trim(); return /^https?:\/\//i.test(u) ? u : ""; }
   function host(u) { var m = /^https?:\/\/(?:[^\/?#@]*@)?([^\/?#:]+)/i.exec(u || ""); return m ? m[1].replace(/^www\./i, "") : ""; }
@@ -21,17 +28,33 @@
   var YT_A = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtube-nocookie\.com)\/(?:watch\/?\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i;
   var YT_B = /^https?:\/\/(?:www\.)?youtu\.be\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i;
   function ytId(u) { u = String(u || "").trim(); var m = YT_A.exec(u) || YT_B.exec(u); return m ? m[1] : ""; }
+  function ytThumb(id) { return YT_ID.test(id) ? "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" : ""; }
+  // Platform pages we can embed. Every pattern is anchored at the start and names the host exactly, so lookalikes
+  // ("x.com.evil.com", "https://evil.com/?u=t.me/a/1") never match; ids are digits (or the platform's own id alphabet) only.
+  var P_X = /^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/(?:[A-Za-z0-9_]{1,50}|i\/web)\/status(?:es)?\/(\d{5,25})(?![A-Za-z0-9_])/i;
+  var P_TG = /^https?:\/\/(?:www\.)?t\.me\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d{1,12})(?![A-Za-z0-9_])/i;
+  var P_RD = /^https?:\/\/(?:www\.|old\.|new\.|np\.)?reddit\.com\/r\/([A-Za-z0-9_]{2,21})\/comments\/([a-z0-9]{4,10})(?![A-Za-z0-9_])/i;
+  var P_TT = /^https?:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9._-]{1,64}\/video\/(\d{8,25})(?![A-Za-z0-9_])/i;
+  // -> { p: "x"|"tg"|"reddit"|"tiktok", id, ch? } or null
+  function platform(u) {
+    u = String(u || "").trim(); var m;
+    if ((m = P_X.exec(u))) return { p: "x", id: m[1] };
+    if ((m = P_TG.exec(u))) return { p: "tg", ch: m[1], id: m[2] };
+    if ((m = P_RD.exec(u))) return { p: "reddit", ch: m[1], id: m[2] };
+    if ((m = P_TT.exec(u))) return { p: "tiktok", id: m[1] };
+    return null;
+  }
   function str(x) { return typeof x === "string" ? x : ""; }
   function isFile(url, mime) { return FILE_RE.test(url) || HLS_RE.test(url) || /^video\//i.test(mime) || /mpegurl/i.test(mime); }
   // one raw entry -> a clean one, or null
   function clean(m) {
     if (!m || typeof m !== "object") return null;
     if (m.type && m.type !== "video") return null;
-    var url = safeUrl(m.url), kind = m.kind, id = str(m.id).trim(), mime = str(m.mime), title = str(m.title), source = str(m.source);
+    var url = safeUrl(m.url), kind = m.kind, id = str(m.id).trim(), mime = str(m.mime), title = str(m.title), source = str(m.source), poster = safeUrl(str(m.poster));
     if (kind !== "file" && kind !== "youtube" && kind !== "link") kind = id || ytId(url) ? "youtube" : isFile(url, mime) ? "file" : "link";
     if (kind === "youtube") { id = YT_ID.test(id) ? id : ytId(url); if (!id) return url ? { type: "video", kind: "link", url: url, title: title, source: source || host(url) } : null; return { type: "video", kind: "youtube", id: id, url: url || "https://www.youtube.com/watch?v=" + id, title: title, source: source || "YouTube" }; }
     if (!url) return null;
-    if (kind === "file") return { type: "video", kind: "file", url: url, mime: mime, title: title, source: source || host(url) };
+    if (kind === "file") { var f = { type: "video", kind: "file", url: url, mime: mime, title: title, source: source || host(url) }; if (poster) f.poster = poster; return f; }
     return { type: "video", kind: "link", url: url, title: title, source: source || host(url) };
   }
   M.list = function (item) {
@@ -41,15 +64,22 @@
     return out.slice(0, 4);
   };
   M.has = function (item) { return M.list(item).length > 0; };
-  M.logic = { clean: clean, ytId: ytId, host: host, safeUrl: safeUrl, esc: esc };
+  M.logic = { clean: clean, ytId: ytId, ytThumb: ytThumb, platform: platform, host: host, safeUrl: safeUrl, esc: esc };
 
+  // ---- html: cheap placeholders, nothing loaded ----
+  function watchLink(m) {
+    return '<a class="gtm-link" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">Watch on ' + esc(m.source || host(m.url) || "the source") +
+      (m.title ? ": " + esc(m.title) : "") + ' <span class="gtm-ext">(opens in a new tab)</span></a>';
+  }
   function one(m, compact) {
-    var label = m.title ? m.title : "Video", src = m.source ? " from " + m.source : "";
-    if (m.kind === "link")
-      return '<a class="gtm-link" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> Watch video' + esc(src) + (m.title ? ": " + esc(m.title) : "") + ' <span class="gtm-ext">(opens in a new tab)</span></a>';
-    return '<button type="button" class="gtm-play' + (compact ? " gtm-compact" : "") + '" data-gtm-kind="' + m.kind + '"' +
-      (m.kind === "youtube" ? ' data-gtm-id="' + esc(m.id) + '"' : ' data-gtm-url="' + esc(m.url) + '" data-gtm-mime="' + esc(m.mime || "") + '"') +
-      ' data-gtm-open="' + esc(m.url) + '" aria-label="Play video: ' + esc(label + src) + '"><span aria-hidden="true">▶</span> Play video' + esc(src) + "</button>";
+    var pl = m.kind === "link" ? platform(m.url) : null;
+    if (m.kind === "link" && !pl) return '<div class="gtm-plainlink">' + watchLink(m) + "</div>";   // nothing we can embed: the link, no box
+    var a = ' data-gtm-kind="' + m.kind + '"';
+    if (m.kind === "youtube") a += ' data-gtm-id="' + esc(m.id) + '"';
+    else if (m.kind === "file") a += ' data-gtm-url="' + esc(m.url) + '" data-gtm-mime="' + esc(m.mime || "") + '"' + (m.poster ? ' data-gtm-poster="' + esc(m.poster) + '"' : "");
+    else a += ' data-gtm-plat="' + pl.p + '" data-gtm-id="' + esc(pl.id) + '"' + (pl.ch ? ' data-gtm-ch="' + esc(pl.ch) + '"' : "");
+    a += ' data-gtm-open="' + esc(m.url) + '"' + (m.title ? ' data-gtm-title="' + esc(m.title) + '"' : "");
+    return '<div class="gtm-ph' + (compact ? " gtm-compact" : "") + '"' + a + '><span class="gtm-ph-label">Video</span>' + watchLink(m) + "</div>";
   }
   M.html = function (item, opts) {
     var l = M.list(item); if (!l.length) return "";
@@ -58,44 +88,206 @@
     return '<div class="gtm">' + l.map(function (m) { return one(m, compact); }).join("") + "</div>";
   };
 
-  function fallback(box, openUrl) {
-    box.innerHTML = '<p class="gtm-err">This video could not be played here.' + (openUrl ? ' <a href="' + esc(openUrl) + '" target="_blank" rel="noopener noreferrer">Open it at the source</a>' : "") + "</p>";
+  // ---- everything below needs a real document ----
+  var mounted = [];            // placeholders that currently hold a real embed
+  function setLive(ph, on) { if (ph && ph.classList) ph.classList[on ? "add" : "remove"]("gtm-live"); }
+  function fallback(ph, openUrl) {
+    ph.className = "gtm-ph gtm-plain" + (ph.classList.contains("gtm-compact") ? " gtm-compact" : "");
+    ph.style.aspectRatio = "";
+    ph.innerHTML = '<p class="gtm-err">This video could not be played here.' + (openUrl ? ' <a href="' + esc(openUrl) + '" target="_blank" rel="noopener noreferrer">Open at the source</a>' : "") + "</p>";
+    if (ph.__gtm) ph.__gtm.state = "failed";
   }
-  function play(btn) {
-    var kind = btn.getAttribute("data-gtm-kind"), open = btn.getAttribute("data-gtm-open"), box = document.createElement("div");
-    box.className = "gtm-frame";
-    if (kind === "youtube") {
-      var f = document.createElement("iframe");
-      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(btn.getAttribute("data-gtm-id")) + "?autoplay=1&rel=0";
-      f.title = "Video player"; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
-      f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"); f.loading = "lazy";
-      box.appendChild(f);
-    } else {
-      var url = btn.getAttribute("data-gtm-url"), mime = btn.getAttribute("data-gtm-mime") || "", v = document.createElement("video");
-      if (/^http:\/\//i.test(url) && location.protocol === "https:") { fallback(box, open); btn.replaceWith(box); return; }   // an https page may not load an http video (mixed content)
-      if ((HLS_RE.test(url) || /mpegurl/i.test(mime)) && !(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"))) { fallback(box, open); btn.replaceWith(box); return; }
-      v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "auto"; v.referrerPolicy = "no-referrer"; v.setAttribute("aria-label", "Video");
-      v.src = url;
-      v.addEventListener("error", function () { fallback(box, open); });
-      box.appendChild(v);
+  function pauseOthers(except) {
+    var vs = document.querySelectorAll("video");
+    for (var i = 0; i < vs.length; i++) if (vs[i] !== except && !vs[i].paused) { try { vs[i].pause(); } catch (e) { /* ignore */ } }
+  }
+  function frame(src, cls, sandbox, title) {
+    var f = document.createElement("iframe");
+    f.className = cls; f.src = src; f.title = title; f.loading = "lazy"; f.referrerPolicy = "strict-origin-when-cross-origin"; f.allowFullscreen = true;
+    f.setAttribute("sandbox", sandbox); return f;
+  }
+  var SB_POST = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+  var SB_YT = "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox";
+
+  function mountFile(ph, m) {
+    var st = ph.__gtm, open = m.open || m.url, v = document.createElement("video"), url = m.url, mime = m.mime || "";
+    if (/^http:\/\//i.test(url) && location.protocol === "https:") { fallback(ph, open); return; }   // an https page may not load an http video
+    if ((HLS_RE.test(url) || /mpegurl/i.test(mime)) && !(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"))) { fallback(ph, open); return; }
+    if (!ph.__gtmOrig) ph.__gtmOrig = ph.innerHTML;
+    v.controls = true; v.playsInline = true; v.preload = "metadata"; v.autoplay = false;
+    v.setAttribute("playsinline", ""); v.setAttribute("referrerpolicy", "no-referrer"); v.referrerPolicy = "no-referrer";
+    v.setAttribute("aria-label", m.title ? "Video: " + m.title : "Video");
+    if (m.poster) v.setAttribute("poster", m.poster);
+    v.src = m.poster || /#/.test(url) ? url : url + "#t=0.1";   // no poster: ask the browser for the first frame
+    v.addEventListener("loadedmetadata", function () { if (v.videoWidth && v.videoHeight) ph.style.aspectRatio = v.videoWidth + " / " + v.videoHeight; });
+    ph.innerHTML = ""; ph.appendChild(v);
+    ph.classList.add("gtm-on"); st.state = "on"; mounted.push(ph);
+  }
+  function mountYoutube(ph) {
+    var id = ph.getAttribute("data-gtm-id"), st = ph.__gtm;
+    if (!ph.__gtmOrig) ph.__gtmOrig = ph.innerHTML;
+    var b = document.createElement("button"); b.type = "button"; b.className = "gtm-yt"; b.setAttribute("aria-label", "Play video");
+    var img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.src = ytThumb(id); img.setAttribute("referrerpolicy", "no-referrer");
+    var g = document.createElement("span"); g.className = "gtm-yt-glyph"; g.setAttribute("aria-hidden", "true"); g.textContent = "▶";
+    b.appendChild(img); b.appendChild(g);
+    ph.innerHTML = ""; ph.appendChild(b);
+    ph.classList.add("gtm-on"); st.state = "on"; mounted.push(ph);
+  }
+  function activateYoutube(btn) {
+    var ph = btn.closest(".gtm-ph"); if (!ph) return;
+    pauseOthers(null);
+    var f = frame("https://www.youtube-nocookie.com/embed/" + encodeURIComponent(ph.getAttribute("data-gtm-id")) + "?autoplay=1&rel=0", "gtm-fr gtm-fr-yt", SB_YT, "Video player");
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    ph.innerHTML = ""; ph.appendChild(f); setLive(ph, true);
+    try { f.focus(); } catch (e) { /* not focusable here */ }
+  }
+  function mountPost(ph, pl) {
+    var id = ph.getAttribute("data-gtm-id"), ch = ph.getAttribute("data-gtm-ch") || "", st = ph.__gtm, f;
+    if (!ph.__gtmOrig) ph.__gtmOrig = ph.innerHTML;
+    if (pl === "tg") { f = frame("https://t.me/" + encodeURIComponent(ch) + "/" + encodeURIComponent(id) + "?embed=1&mode=tme", "gtm-fr gtm-fr-tg", SB_POST, "Telegram post"); f.style.height = "300px"; }
+    else if (pl === "reddit") { f = frame("https://www.redditmedia.com/r/" + encodeURIComponent(ch) + "/comments/" + encodeURIComponent(id) + "/?ref_source=embed&embed=true", "gtm-fr gtm-fr-rd", SB_POST, "Reddit post"); f.style.height = "400px"; }
+    else { f = frame("https://www.tiktok.com/embed/v2/" + encodeURIComponent(id), "gtm-fr gtm-fr-tt", SB_POST, "TikTok video"); f.style.height = "560px"; f.style.width = "325px"; }
+    ph.innerHTML = ""; ph.appendChild(f); ph.classList.add("gtm-on", "gtm-onframe");   // not live until the reader clicks into it (see the window blur handler)
+    st.state = "on"; mounted.push(ph);
+  }
+
+  // X posts: ask our own server, at most MAX_LOOKUPS at a time, cached in memory and in sessionStorage
+  var xMem = {}, xWait = [], xActive = 0;
+  function xGet(id) { try { var s = sessionStorage.getItem("gtm-x:" + id); if (s) { var o = JSON.parse(s); if (o && "v" in o) return o; } } catch (e) { /* no storage */ } return null; }
+  function xPut(id, v) { try { sessionStorage.setItem("gtm-x:" + id, JSON.stringify({ v: v })); } catch (e) { /* no storage */ } }
+  function xPump() {
+    while (xActive < MAX_LOOKUPS && xWait.length) {
+      (function (id) {
+        xActive++;
+        var done = function (v, ok) { xActive--; var e = xMem[id]; e.v = v; e.done = true; if (ok) xPut(id, v); var cbs = e.cbs; e.cbs = []; cbs.forEach(function (cb) { cb(v); }); xPump(); };
+        var req;
+        try { req = fetch("api/xpost?id=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
+        catch (e) { done(null, false); return; }
+        req.then(function (d) {
+          var v = null, vs = d && Array.isArray(d.videos) ? d.videos : [];
+          for (var i = 0; i < vs.length && !v; i++) { var c = clean(vs[i]); if (c && c.kind === "file") v = c; }
+          done(v, true);
+        }, function () { done(null, false); });
+      })(xWait.shift());
     }
-    btn.replaceWith(box);
-    var inner = box.firstChild; if (inner && inner.focus) { try { inner.focus(); } catch (err) { /* not focusable here */ } }
   }
-  document.addEventListener("click", function (e) {
-    var b = e.target && e.target.closest ? e.target.closest(".gtm-play") : null;
-    if (!b) return;
-    e.preventDefault(); e.stopPropagation(); play(b);
-  }, true);
+  function xLookup(id, cb) {
+    var e = xMem[id];
+    if (!e) { var s = xGet(id); e = xMem[id] = s ? { done: true, v: s.v, cbs: [] } : { done: false, v: null, cbs: [] }; if (!e.done) xWait.push(id); }
+    if (e.done) { cb(e.v); return; }
+    e.cbs.push(cb); xPump();
+  }
+  function mountX(ph) {
+    var st = ph.__gtm; st.state = "pending";
+    xLookup(ph.getAttribute("data-gtm-id"), function (v) {
+      if (!ph.isConnected) return;
+      if (!v) { st.state = "static"; ph.classList.add("gtm-plain"); return; }   // no video on that post, or the lookup failed: the link stays
+      ensureRoom();
+      mountFile(ph, { url: v.url, mime: v.mime, poster: v.poster, title: ph.getAttribute("data-gtm-title") || v.title, open: ph.getAttribute("data-gtm-open") });
+    });
+  }
+
+  function unmount(ph) {
+    var i = mounted.indexOf(ph); if (i >= 0) mounted.splice(i, 1);
+    var vid = ph.querySelector("video");
+    ph.innerHTML = ph.__gtmOrig || ""; ph.className = ph.className.replace(/\s*gtm-(on|onframe|live)\b/g, ""); ph.style.aspectRatio = "";
+    if (vid) { try { vid.removeAttribute("src"); vid.load(); } catch (e) { /* ignore */ } }
+    ph.__gtm = { state: "" };
+  }
+  function distance(ph) { var r = ph.getBoundingClientRect(), h = window.innerHeight || 800; return Math.abs(r.top + r.height / 2 - h / 2); }
+  function ensureRoom() {
+    mounted = mounted.filter(function (p) { return p.isConnected && p.__gtm && p.__gtm.state === "on"; });
+    while (mounted.length >= MAX_MOUNTED) {
+      var best = null, bd = -1;
+      mounted.forEach(function (p) {
+        if (p.classList.contains("gtm-live")) return;   // playing video, activated frame
+        var v = p.querySelector("video"); if (v && !v.paused) return;
+        var d = distance(p); if (d > bd) { bd = d; best = p; }
+      });
+      if (!best) return;
+      unmount(best);
+    }
+  }
+  function mount(ph) {
+    if (!ph.isConnected) return;
+    var st = ph.__gtm || (ph.__gtm = { state: "" });
+    if (st.state) return;
+    var kind = ph.getAttribute("data-gtm-kind");
+    ensureRoom();
+    if (kind === "file") mountFile(ph, { url: ph.getAttribute("data-gtm-url"), mime: ph.getAttribute("data-gtm-mime"), poster: ph.getAttribute("data-gtm-poster"), title: ph.getAttribute("data-gtm-title"), open: ph.getAttribute("data-gtm-open") });
+    else if (kind === "youtube") mountYoutube(ph);
+    else if (kind === "link") { var pl = ph.getAttribute("data-gtm-plat"); if (pl === "x") mountX(ph); else if (pl === "tg" || pl === "reddit" || pl === "tiktok") mountPost(ph, pl); else st.state = "static"; }
+  }
+
+  var io = null;
+  function watch(ph) {
+    if (ph.__gtmWatched) return; ph.__gtmWatched = true;
+    if (io) io.observe(ph); else mount(ph);
+  }
+  function scan(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches(".gtm-ph")) watch(root);
+    var l = root.querySelectorAll(".gtm-ph"); for (var i = 0; i < l.length; i++) watch(l[i]);
+  }
 
   var cssDone = false;
   function injectCss() {
     if (cssDone || document.getElementById("gt-media-css")) { cssDone = true; return; } cssDone = true;
     var s = document.createElement("style"); s.id = "gt-media-css";
-    s.textContent = ".gtm{margin:6px 0 2px}.gtm-play,.gtm-link{display:inline-flex;gap:6px;align-items:center;font:600 12.5px/1.2 system-ui,-apple-system,sans-serif;padding:7px 12px;margin:2px 8px 2px 0;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;cursor:pointer;text-decoration:none;opacity:.85}" +
-      ".gtm-play:hover,.gtm-link:hover,.gtm-play:focus-visible,.gtm-link:focus-visible{opacity:1}.gtm-compact{padding:4px 9px;font-size:12px}.gtm-ext{font-weight:400;opacity:.7}" +
-      ".gtm-frame{margin:6px 0;max-width:640px;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}.gtm-frame video,.gtm-frame iframe{display:block;width:100%;height:100%;border:0;background:#000}" +
-      ".gtm-err{font:13px/1.4 system-ui,sans-serif;margin:6px 0;opacity:.85}";
+    s.textContent = ".gtm{margin:6px 0 2px}.gtm-plainlink{margin:2px 0}" +
+      ".gtm-link{display:inline-flex;gap:4px;align-items:center;font:600 12.5px/1.3 system-ui,-apple-system,sans-serif;color:inherit;text-decoration:underline;cursor:pointer;opacity:.85}.gtm-link:hover,.gtm-link:focus-visible{opacity:1}.gtm-ext{font-weight:400;opacity:.7}" +
+      ".gtm-ph{box-sizing:border-box;width:100%;max-width:560px;aspect-ratio:16/9;margin:6px 0;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:rgba(128,128,128,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;text-align:center;padding:8px}" +
+      ".gtm-ph-label{font:600 12px/1 system-ui,-apple-system,sans-serif;opacity:.65;letter-spacing:.04em;text-transform:uppercase}" +
+      ".gtm-ph.gtm-compact{max-width:320px}" +
+      ".gtm-ph.gtm-on{display:block;padding:0;border:0;background:#000;max-height:80vh}" +
+      ".gtm-ph.gtm-onframe{aspect-ratio:auto;max-height:none;background:transparent}" +
+      ".gtm-ph.gtm-plain{display:block;aspect-ratio:auto;max-height:none;border:0;background:none;padding:0;text-align:left;overflow:visible}.gtm-plain .gtm-ph-label{display:none}" +
+      ".gtm-ph video{display:block;width:100%;height:100%;object-fit:contain;background:#000}" +
+      ".gtm-yt{position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:#000;cursor:pointer;color:#fff}.gtm-yt img{display:block;width:100%;height:100%;object-fit:cover}" +
+      ".gtm-yt-glyph{position:absolute;left:50%;top:50%;width:64px;height:44px;margin:-22px 0 0 -32px;border-radius:12px;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}" +
+      ".gtm-yt:hover .gtm-yt-glyph,.gtm-yt:focus-visible .gtm-yt-glyph{background:#e00}.gtm-yt:focus-visible{outline:3px solid #4da3ff;outline-offset:-3px}" +
+      ".gtm-fr{display:block;border:0;width:100%;max-width:100%;background:#000}.gtm-fr-yt{height:100%}.gtm-fr-tg{min-height:300px;background:transparent}.gtm-fr-rd,.gtm-fr-tt{background:transparent}" +
+      ".gtm-err{font:13px/1.4 system-ui,sans-serif;margin:6px 0;opacity:.85;color:inherit}.gtm-err a{color:inherit}" +
+      "@media (prefers-reduced-motion:reduce){.gtm-ph,.gtm-ph *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}";
     document.head.appendChild(s);
   }
+
+  function init() {
+    if (!document.querySelectorAll || typeof document.addEventListener !== "function") return;
+    if (typeof IntersectionObserver === "function") {
+      io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) mount(e.target); }); }, { rootMargin: ROOT_MARGIN });
+    }
+    // the reader presses play on a YouTube thumbnail
+    document.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".gtm-yt") : null;
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation(); activateYoutube(b);
+    }, true);
+    // video state: .gtm-live while playing; one video at a time (media events do not bubble, so listen while capturing)
+    var on = function (type, fn) { document.addEventListener(type, function (e) { var t = e.target; if (t && t.tagName === "VIDEO") fn(t, t.closest ? t.closest(".gtm-ph") : null); }, true); };
+    var start = function (v, ph) { pauseOthers(v); setLive(ph, true); };
+    on("play", start); on("playing", start);
+    var stop = function (v, ph) { setLive(ph, false); };
+    on("pause", stop); on("ended", stop);
+    on("error", function (v, ph) { if (ph && ph.__gtm) fallback(ph, ph.getAttribute("data-gtm-open")); });
+    // a click inside a cross-origin post frame moves focus into it (window blur, activeElement = the iframe): that is the reader using it, so hold list repaints until they click back out
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("blur", function () { setTimeout(function () { var a = document.activeElement, ph = a && a.tagName === "IFRAME" && a.closest ? a.closest(".gtm-onframe") : null; if (ph) setLive(ph, true); }, 0); });
+      window.addEventListener("focus", function () { [].forEach.call(document.querySelectorAll(".gtm-onframe.gtm-live"), function (ph) { setLive(ph, false); }); });
+    }
+    // Telegram tells its frame's height with a postMessage {event:"resize", height}; only the frame it came from is resized
+    if (typeof window.addEventListener === "function") window.addEventListener("message", function (e) {
+      var d = e.data; if (typeof d === "string") { try { d = JSON.parse(d); } catch (err) { return; } }
+      if (!d || d.event !== "resize" || !(d.height > 0)) return;
+      var fs = document.querySelectorAll("iframe.gtm-fr-tg");
+      for (var i = 0; i < fs.length; i++) if (fs[i].contentWindow && fs[i].contentWindow === e.source) fs[i].style.height = Math.min(Math.round(d.height), 2400) + "px";
+    });
+    scan(document);
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      new MutationObserver(function (recs) {
+        for (var i = 0; i < recs.length; i++) { var a = recs[i].addedNodes; for (var j = 0; j < a.length; j++) if (a[j].nodeType === 1) scan(a[j]); }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

@@ -42,7 +42,7 @@ check("▶ Video" in UI and "▶ video" in UI and 'class="r-vid"' in UI, "a vide
 check('chip("video", "1", "Has video", S.video)' in UI and 'act === "video"' in UI, "the filter has a Has video chip")
 check("tk-vid" in UI and "tk-vid" in CSS, "the ticker marks a video entry with a small marker")
 check(UI.count("GTMedia.html") == 2 and "GTMedia.html" not in UI[UI.index("function renderWall"):UI.index("let wt = null")], "the wall display has no player, only the label")
-check('body.querySelector(".gtm-frame")' in UI, "a refresh does not tear down a video that is playing")
+check('body.querySelector(".gtm-live")' in UI, "a refresh does not tear down a video that is playing")
 check("media.js" in PAGE, "the page loads media.js")
 
 # ---------- ships ----------

@@ -1,4 +1,4 @@
-"""Offline tests for web/media.js (1.11.0 video attachments): the pure helpers and the html string, run under node
+"""Offline tests for web/media.js (1.12.0 video embeds): the pure helpers and the html string, run under node
 with a tiny stub of window/document (no browser, no network).
 
 Run: python3 -I tests/test_media.py
@@ -27,19 +27,23 @@ node = shutil.which("node")
 check(node is not None, "node is installed")
 
 JS = r"""
-const styles = []; let clickHandlers = 0;
+const styles = [], listeners = []; let clickHandlers = 0;
 global.window = {};
 global.document = {
   getElementById: () => null,
   createElement: () => ({ set textContent(v) { styles.push(v); } }),
   head: { appendChild: () => {} },
-  addEventListener: (t, f, c) => { if (t === "click") clickHandlers++; },
+  addEventListener: (t, f, c) => { if (t === "click") clickHandlers++; listeners.push(t); },
+  querySelectorAll: () => [],
+  readyState: "complete",
+  documentElement: null,
 };
 require(process.argv[1]);
 const M = window.GTMedia, L = M.logic, YT = "dQw4w9WgXcQ";
 const out = {};
-out.api = [typeof M.html, typeof M.list, typeof M.has, typeof L.ytId];
+out.api = [typeof M.html, typeof M.list, typeof M.has, typeof L.ytId, typeof L.platform, typeof L.ytThumb];
 out.clicks = clickHandlers;
+out.listeners = listeners;
 out.yt = [
   "https://www.youtube.com/watch?v=" + YT, "https://youtube.com/watch?v=" + YT + "&t=5", "https://m.youtube.com/watch?feature=share&v=" + YT,
   "https://www.youtube.com/embed/" + YT, "https://www.youtube-nocookie.com/embed/" + YT, "https://youtu.be/" + YT + "?t=3",
@@ -72,6 +76,42 @@ out.compact = [M.html({ media: [{ url: "https://a.example/v.mp4" }] }, { compact
 out.titleType = one({ url: "https://a.example/v.mp4", title: { x: 1 }, source: ["a"], mime: 5 });
 out.hostOf = [L.host("https://www.example.com:8080/a?b"), L.host("https://user:pw" + String.fromCharCode(64) + "example.org/x"), L.host("nope")];
 out.styleOnce = [(M.html({ media: [{ url: "https://a.example/v.mp4" }] }), styles.length)];
+
+const X = "1234567890123456789";
+out.plat = {
+  x: ["https://x.com/user/status/" + X, "https://twitter.com/user_1/status/" + X + "?s=20", "https://www.x.com/u/status/" + X, "https://mobile.twitter.com/u/status/" + X, "https://x.com/i/web/status/" + X].map(L.platform),
+  tg: ["https://t.me/durov/123", "https://www.t.me/some_chan/45?single", "http://t.me/news_channel/9"].map(L.platform),
+  rd: ["https://www.reddit.com/r/worldnews/comments/1abc2de/some_title/", "https://old.reddit.com/r/test/comments/abcde"].map(L.platform),
+  tt: ["https://www.tiktok.com/@some.user/video/7234567890123456789", "https://tiktok.com/@u/video/12345678"].map(L.platform),
+  bad: [
+    "https://x.com.evil.com/user/status/" + X, "https://evil.com/?u=x.com/user/status/" + X, "https://notx.com/user/status/" + X, "https://x.com/user/status/abc", "https://x.com/user/status/" + X + "abc",
+    "https://x.com/user/status/12", "https://x.com/user", "https://xx.com/u/status/" + X, "https://evil.com/twitter.com/u/status/" + X,
+    "https://t.me.evil.com/a/1", "https://evil.com/?u=t.me/abcd/1", "https://t.me/c/123456/789", "https://t.me/durov", "https://t.me/durov/abc", "https://t.me/durov/12x", "https://at.me/durov/12",
+    "https://reddit.com.evil.com/r/a/comments/abc12", "https://evil.com/?u=reddit.com/r/test/comments/abcde", "https://v.redd.it/abcdef", "https://www.reddit.com/r/test/", "https://www.reddit.com/user/x/comments/abcde",
+    "https://tiktok.com.evil.com/@u/video/12345678", "https://evil.com/?u=tiktok.com/@u/video/12345678", "https://www.tiktok.com/@u/video/abc", "https://www.tiktok.com/@u/video/12345678x", "https://vm.tiktok.com/abc/",
+    "https://www.facebook.com/x/videos/123", "https://www.instagram.com/reel/abc/", "https://bsky.app/profile/a/post/b", "javascript:1//x.com/u/status/" + X, "", null, undefined, 5,
+  ].map(L.platform),
+};
+out.thumb = [L.ytThumb(YT), L.ytThumb("short"), L.ytThumb("")];
+out.poster = [
+  one({ url: "https://a.example/v.mp4", poster: "https://a.example/p.jpg" }), one({ url: "https://a.example/v.mp4", poster: "http://a.example/p.jpg" }), one({ url: "https://a.example/v.mp4", poster: "javascript:alert(1)" }),
+  one({ url: "https://a.example/v.mp4", poster: "data:image/png;base64,AA" }), one({ url: "https://a.example/v.mp4", poster: 5 }), one({ url: "https://a.example/v.mp4" }),
+  one({ kind: "youtube", id: YT, poster: "https://a.example/p.jpg" }), one({ kind: "link", url: "https://a.example/p", poster: "https://a.example/p.jpg" }),
+].map((m) => (m.poster === undefined ? null : m.poster));
+const H = (m, o) => M.html({ media: [m] }, o);
+out.ph = {
+  file: H({ url: "https://a.example/v.mp4", poster: "https://a.example/p.jpg", title: "T", mime: "video/mp4" }),
+  noposter: H({ url: "https://a.example/v.mp4" }),
+  yt: H({ kind: "youtube", id: YT }),
+  x: H({ kind: "link", url: "https://x.com/user/status/" + X }),
+  tg: H({ kind: "link", url: "https://t.me/durov/123" }),
+  rd: H({ kind: "link", url: "https://www.reddit.com/r/worldnews/comments/1abc2de/t/" }),
+  tt: H({ kind: "link", url: "https://www.tiktok.com/@u/video/7234567890123456789" }),
+  other: [H({ kind: "link", url: "https://v.redd.it/abc" }), H({ kind: "link", url: "https://www.facebook.com/x/videos/1" }), H({ kind: "link", url: "https://www.instagram.com/reel/a/" }), H({ kind: "link", url: "https://bsky.app/profile/a/post/b" }), H({ kind: "link", url: "https://x.com.evil.com/u/status/" + X })],
+  compact: H({ url: "https://a.example/v.mp4" }, { compact: true }),
+  evilPoster: H({ url: "https://a.example/v.mp4", poster: 'https://a.example/p.jpg" onerror="alert(1)' }),
+  evilId: H({ kind: "link", url: "https://x.com/u/status/" + X + '"><script>' }),
+};
 const src = JSON.stringify(out);
 process.stdout.write(src);
 """
@@ -82,8 +122,9 @@ if node:
     o = json.loads(r.stdout)
     YT = "dQw4w9WgXcQ"
 
-    check(o["api"] == ["function"] * 4, "GTMedia.html, list, has and logic.ytId exist")
+    check(o["api"] == ["function"] * 6, "GTMedia.html, list, has and logic.ytId, platform, ytThumb exist")
     check(o["clicks"] == 1, "one page-wide click handler is wired")
+    check(set(["play", "playing", "pause", "ended", "error"]) <= set(o["listeners"]), "play, playing, pause, ended and error are tracked page-wide (for .gtm-live and one-at-a-time)")
 
     # YouTube URL forms
     check(o["yt"] == [YT] * 8, "YouTube: watch, extra params, mobile, embed, nocookie, youtu.be, shorts and live all give the id")
@@ -123,12 +164,35 @@ if node:
     check('data-gtm-url="https://a.example/v.mp4?a=&quot;b&quot;&amp;c=&lt;d&gt;"' in H, "a file url is escaped inside its attribute")
     check('href="https://a.example/p?q=&#39;1&#39;&amp;x=&lt;2&gt;"' in H, "a link url is escaped inside href")
     check('rel="noopener noreferrer"' in H and 'target="_blank"' in H, "links open in a new tab with noopener noreferrer")
-    check(H.count("<button") == 1 and H.count("<a ") == 1 and H.startswith('<div class="gtm">'), "a file is a <button>, a link is an <a>, in one .gtm block")
-    check("<iframe" not in H and "<video" not in H and "<img" not in H and ' src="' not in H, "nothing is loaded before a click: no iframe, video, img or src attribute in the html")
+    check(H.count("<button") == 0 and H.count("<a ") == 2 and H.startswith('<div class="gtm">'), "html has no button: a file becomes a placeholder with a Watch link, a plain link is just the link")
+    check("<iframe" not in H and "<video" not in H and "<img" not in H and ' src="' not in H, "nothing is loaded by html(): no iframe, video, img or src attribute")
     Y = o["escYt"]
-    check('data-gtm-kind="youtube"' in Y and 'data-gtm-id="%s"' % YT in Y and "<iframe" not in Y and "youtube-nocookie" not in Y, "a youtube item is a button with the id only (no frame until the click)")
+    check('data-gtm-kind="youtube"' in Y and 'data-gtm-id="%s"' % YT in Y and "<iframe" not in Y and "youtube-nocookie" not in Y and "ytimg" not in Y and "<button" not in Y, "a youtube item is a placeholder with the id only (facade and frame come at mount time)")
     check("gtm-compact" in o["compact"][0] and "gtm-compact" not in o["compact"][1], "opts.compact adds the compact class")
-    check("Play video" in o["compact"][1] and "aria-label=" in o["compact"][1] and 'type="button"' in o["compact"][1], "the button has text, an aria-label and type=button")
+    check("Video</span>" in o["compact"][1] and "Watch on a.example" in o["compact"][1], "the placeholder has the text label 'Video' and the 'Watch on <host>' link as its no-script fallback")
     check(o["styleOnce"] == [1], "the stylesheet is injected once")
+
+    # 1.12.0: platforms, poster, thumbnail, placeholders
+    P = o["plat"]
+    check([p["p"] + ":" + p["id"] for p in P["x"]] == ["x:1234567890123456789"] * 5, "X/Twitter status urls (x.com, twitter.com, www, mobile, i/web) give the digit id: %s" % P["x"])
+    check([(p["ch"], p["id"]) for p in P["tg"]] == [("durov", "123"), ("some_chan", "45"), ("news_channel", "9")], "Telegram posts give channel and id: %s" % P["tg"])
+    check([(p["ch"], p["id"]) for p in P["rd"]] == [("worldnews", "1abc2de"), ("test", "abcde")], "Reddit post urls give sub and id: %s" % P["rd"])
+    check([p["id"] for p in P["tt"]] == ["7234567890123456789", "12345678"] and all(p["p"] == "tiktok" for p in P["tt"]), "TikTok video urls give the digit id")
+    check(all(p is None for p in P["bad"]), "lookalike hosts, query-string tricks, t.me/c, non-digit ids, other platforms and non-strings do not match: %s" % [u for u in P["bad"] if u])
+    check(o["thumb"] == ["https://i.ytimg.com/vi/%s/hqdefault.jpg" % YT, "", ""], "the YouTube thumbnail url is i.ytimg.com/vi/<id>/hqdefault.jpg, and only for a real id")
+    check(o["poster"] == ["https://a.example/p.jpg", "http://a.example/p.jpg", None, None, None, None, None, None], "a file keeps an http(s) poster only; javascript:, data:, non-strings and non-file kinds drop it: %s" % o["poster"])
+    F = o["ph"]
+    check('class="gtm-ph"' in F["file"] and 'data-gtm-kind="file"' in F["file"] and 'data-gtm-url="https://a.example/v.mp4"' in F["file"] and 'data-gtm-poster="https://a.example/p.jpg"' in F["file"] and 'data-gtm-mime="video/mp4"' in F["file"] and 'data-gtm-title="T"' in F["file"], "a file placeholder carries url, poster, mime and title as data attributes")
+    check("data-gtm-poster" not in F["noposter"], "no poster attribute when the entry has none")
+    check('data-gtm-plat="x"' in F["x"] and 'data-gtm-id="1234567890123456789"' in F["x"] and 'data-gtm-kind="link"' in F["x"], "an X post is a placeholder with platform and digit id")
+    check('data-gtm-plat="tg"' in F["tg"] and 'data-gtm-ch="durov"' in F["tg"] and 'data-gtm-id="123"' in F["tg"], "a Telegram post is a placeholder with channel and id")
+    check('data-gtm-plat="reddit"' in F["rd"] and 'data-gtm-ch="worldnews"' in F["rd"] and 'data-gtm-id="1abc2de"' in F["rd"], "a Reddit post is a placeholder with sub and id")
+    check('data-gtm-plat="tiktok"' in F["tt"] and 'data-gtm-id="7234567890123456789"' in F["tt"], "a TikTok video is a placeholder with the id")
+    for k in ("file", "noposter", "x", "tg", "rd", "tt"):
+        check("Watch on " in F[k] and 'target="_blank"' in F[k] and 'rel="noopener noreferrer"' in F[k] and "gtm-ph-label" in F[k] and "<iframe" not in F[k] and "<video" not in F[k], "placeholder %s has its label and Watch link and loads nothing" % k)
+    check(all("gtm-ph" not in x and "data-gtm-plat" not in x and "Watch on " in x and x.count("<a ") == 1 for x in F["other"]), "v.redd.it, Facebook, Instagram, Bluesky and a lookalike host stay a plain 'Watch on' link with no placeholder")
+    check("Watch on v.redd.it" in F["other"][0] and "Watch on x.com.evil.com" in F["other"][4], "the plain link names its host")
+    check(' onerror="' not in F["evilPoster"] and "&quot; onerror=&quot;alert(1)" in F["evilPoster"], "a hostile poster url is escaped inside its attribute")
+    check("<script>" not in F["evilId"] and 'data-gtm-id="1234567890123456789"' in F["evilId"], "an id is digits only; text after it never reaches an attribute")
 
 print("%d checks, 0 failed" % ok)

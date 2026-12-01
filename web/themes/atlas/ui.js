@@ -359,7 +359,7 @@
     else if (S.dest === "topics") h = S.page ? viewTopic(S.page) : viewTopics();
     else h = S.page === "analyst" ? viewAnalyst() : S.page === "sources" ? viewSources() : viewMore();
     // 1.11.0: a video that is playing is not torn down by a data refresh of the same screen
-    if (pv) pvMount(pv); else if (!(key === lastKey && body.querySelector(".gtm-frame"))) body.innerHTML = h;
+    if (pv) pvMount(pv); else if (!(key === lastKey && body.querySelector(".gtm-live"))) body.innerHTML = h;
     body.scrollTop = key === lastKey ? top : 0; lastKey = key;
     if (fk) { const [a, v] = fk.split("|"); const el = [...body.querySelectorAll(`[data-act="${a}"]`)].find((x) => (x.dataset.id || x.dataset.v || "") === v); if (el) el.focus({ preventScroll: true }); }
     const fresh = S.lastSeen ? A.feed({ topic: "all", noFilter: true }).filter((e) => e.ts > S.lastSeen).length : 0;

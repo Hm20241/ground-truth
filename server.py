@@ -601,7 +601,7 @@ def xpost(post_id):
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, post_id + ".json")
     old = json.load(open(p)) if os.path.exists(p) else None
-    if old is not None and "videos" in old:   # 1.11.0: answers cached before `videos` existed are fetched again
+    if old is not None and not media_enrich.needs_refetch(old):   # answers cached before `videos` / a video `poster` existed are fetched again
         return old
     try:
         t = feeds.get_json("https://api.fxtwitter.com/status/" + post_id, timeout=20).get("tweet") or {}

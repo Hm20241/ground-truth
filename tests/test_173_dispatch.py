@@ -41,6 +41,7 @@ check("GTMedia.html(p)" in MAP and "compact: true" in MAP, "the map popup and th
 check("tick-vid" in read("web/themes/dispatch/dispatch-ticker.js") and "GTMedia.html" not in read("web/themes/dispatch/dispatch-ticker.js"), "the ticker has a marker only")
 check("GTMedia.html(i, { compact: true })" in SEC, "the Official section shows a statement's video")
 check("setHtml" in CORE and "G.setHtml($(\"inview\")" in MAP, "a refresh leaves a playing video alone")
+check('el.querySelector(".gtm-live")' in CORE and ".gtm-frame" not in CORE, "the repaint guard tests .gtm-live (a playing embed), not the old .gtm-frame that every mounted embed would now carry")
 check("media.js" in read("web/dispatch.html"), "the page loads media.js")
 
 # ---------- the feed cache: shorter than the reload, and a feed is asked for again when it is due ----------

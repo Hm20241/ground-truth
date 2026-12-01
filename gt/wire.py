@@ -1,4 +1,4 @@
-"""Live wire: worldwide news headlines placed by country. v1.2, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0). 1.2 adds `media` (video attachments).
+"""Live wire: worldwide news headlines placed by country. v1.3, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0). 1.2 adds `media` (video attachments); 1.3 adds the optional `poster` of a kind-file entry.
 
 Feed `wire` (called every 300 s). Each source has its own cadence, kept in <GT_DATA>/cache/wire_state.json, so one
 call fetches only the sources that are due (a cold start fetches them all):
@@ -65,7 +65,7 @@ import zlib
 
 from . import geo, mymaps, placer
 
-VERSION = "1.2"
+VERSION = "1.3"
 LICENCE = ("Headlines and links only, each the property of its publisher; BBC feeds are for personal non-commercial "
            "use; Google News results under Google's terms. Non-commercial, never for the trading agent, not for the "
            "public mirror.")
@@ -403,13 +403,20 @@ def _text(el):
 # Atom <link rel="enclosure" type="video/*">, and in the story HTML: <iframe>/<embed> to YouTube, <video src>,
 # <source src> of a video, and <a href> to YouTube (watch, embed, shorts, live, youtu.be) or to a direct video file.
 # Items without a video have no `media` key at all.
+# 1.3: a kind-"file" entry (or a kind-"link" one a source gave a preview for) may carry `poster`, an http(s) image URL (at most 500 characters) for its preview frame.
+# Only the video's OWN preview counts: a <media:thumbnail> inside the same <media:content> or the same
+# <media:group>, a thumbnail / poster attribute on the <media:content> / <enclosure> itself, an <itunes:image>
+# inside the same <media:group>, and <video poster=...> in the story HTML. A story's generic image (an image
+# enclosure or an item-level thumbnail outside the video's group) is never a poster; YouTube entries never get one
+# (the page derives the thumbnail from the id).
+POSTER_MAX = 500
 MEDIA_MAX = 3
 _YT_URL = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#\"'<>\s]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"
                      r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", re.I)
 _V_EXT = re.compile(r"\.(?:mp4|m4v|webm|mov|ogv|m3u8)$", re.I)
 _V_MIME = re.compile(r"^(?:video/[\w.+-]+|application/(?:vnd\.apple\.mpegurl|x-mpegurl))$", re.I)
 _ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-_HTML_MEDIA_TAG = re.compile(r"<(iframe|embed|video|source|a)\b([^>]*)>", re.I)
+_HTML_MEDIA_TAG = re.compile(r"</video\s*>|<(iframe|embed|video|source|a)\b([^>]*)>", re.I)
 
 
 def media_url(u):
@@ -420,7 +427,15 @@ def media_url(u):
     return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) and len(u) <= 2048 else ""
 
 
-def media_entry(url, mime=None, title=None, declared=False):
+def poster_url(u):
+    """A poster image URL fit to record: http(s), at most POSTER_MAX characters, else ""."""
+    u = html.unescape(str(u or "")).strip()
+    if u.startswith("//"):
+        u = "https:" + u
+    return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) and len(u) <= POSTER_MAX else ""
+
+
+def media_entry(url, mime=None, title=None, declared=False, poster=None):
     """One candidate -> a media entry, or None. A YouTube link becomes kind 'youtube'; a direct video file (by
     file extension, a video/* mime, or `declared` by the feed as video) kind 'file'; anything else None."""
     url = media_url(url)
@@ -439,33 +454,44 @@ def media_entry(url, mime=None, title=None, declared=False):
     t = clean(title) if title else ""
     if t:
         e["title"] = cut(t, 120)
+    pu = poster_url(poster) if poster and e["kind"] == "file" else ""
+    if pu:
+        e["poster"] = pu
     return e
 
 
-def media_from_attrs(url, mime=None, medium=None):
+def media_from_attrs(url, mime=None, medium=None, poster=None):
     """An <enclosure> / <media:content> / <media:player> / Atom enclosure link -> a media entry or None. A video/*
     mime or medium="video" counts even without a file extension; an image or audio never does."""
     mime = (mime or "").split(";")[0].strip().lower()
     medium = (medium or "").lower()
     if mime.startswith(("image/", "audio/")) or medium in ("image", "audio", "document"):
         return None
-    return media_entry(url, mime, declared=bool(_V_MIME.match(mime)) or medium == "video")
+    return media_entry(url, mime, declared=bool(_V_MIME.match(mime)) or medium == "video", poster=poster)
 
 
 def merge_media(*lists, limit=MEDIA_MAX):
     """Media lists -> one list: invalid entries dropped, de-duplicated (same YouTube id or URL), at most `limit`."""
-    out, seen = [], set()
+    out, seen = [], {}
     for lst in lists:
         for e in lst or ():
             if not isinstance(e, dict) or e.get("type") != "video" or not media_url(e.get("url")):
                 continue
             k = e.get("id") if e.get("kind") == "youtube" else e["url"]
-            if not k or k in seen:
+            if not k:
                 continue
-            seen.add(k)
-            out.append(e)
+            pu = poster_url(e.get("poster")) if e.get("kind") in ("file", "link") else ""
+            if k in seen:  # a duplicate may bring the preview the first copy lacked
+                if pu and "poster" not in seen[k]:
+                    seen[k]["poster"] = pu
+                continue
             if len(out) >= limit:
-                return out
+                continue
+            e = {x: v for x, v in e.items() if x != "poster"}
+            if pu:
+                e["poster"] = pu
+            seen[k] = e
+            out.append(e)
     return out
 
 
@@ -475,17 +501,22 @@ def media_from_html(h):
     if "<" not in h and "&lt;" in h:
         h = html.unescape(h)
     out, links = [], []  # embedded players first, then plain links (a cited video is weaker than an embedded one)
+    vposter = ""  # poster of the <video> element we are inside, for its <source> children
     for m in _HTML_MEDIA_TAG.finditer(h):
+        if not m.group(1):  # </video>
+            vposter = ""
+            continue
         tag = m.group(1).lower()
         a = {k.lower(): html.unescape(v1 or v2) for k, v1, v2 in _ATTR.findall(m.group(2))}
         src = a.get("href") if tag == "a" else a.get("src")
         if tag in ("iframe", "embed"):
             e = media_entry(src, title=a.get("title")) if _YT_URL.search(src or "") else None
         elif tag == "video":
-            e = media_entry(src, a.get("type"), declared=True)
+            vposter = a.get("poster") or ""
+            e = media_entry(src, a.get("type"), declared=True, poster=vposter)
         elif tag == "source":  # a video's <source>; a <picture> source is an image
             ty = (a.get("type") or "").split(";")[0].strip()
-            e = media_entry(src, ty) if _V_MIME.match(ty) or _V_EXT.search(urllib.parse.urlsplit(src or "").path) else None
+            e = media_entry(src, ty, poster=vposter) if _V_MIME.match(ty) or _V_EXT.search(urllib.parse.urlsplit(src or "").path) else None
         else:
             e = media_entry(src)
         if e:
@@ -498,14 +529,31 @@ def _entry(el):
     list of video entries the feed names in its own tags plus those in the story HTML (see above)."""
     f = {}
     tagged = []
-    for c in el.iter():
-        n = _local(c.tag)
-        if n in ("enclosure", "content", "player") and c.get("url"):
-            tagged.append(media_from_attrs(c.get("url"), c.get("type"), c.get("medium")))
-        elif n == "link" and c.get("rel") == "enclosure" and c.get("href"):
-            tagged.append(media_from_attrs(c.get("href"), c.get("type")))
-        elif n == "videoId" and re.fullmatch(r"[A-Za-z0-9_-]{11}", (c.text or "").strip()):
-            tagged.append(media_entry("https://www.youtube.com/watch?v=" + c.text.strip()))
+    for par in el.iter():
+        kids = list(par)
+        # previews that belong to a <media:group>: its own <media:thumbnail> and <itunes:image> children
+        gthumb = ""
+        if _local(par.tag) == "group":
+            for k in kids:
+                kn = _local(k.tag)
+                if not gthumb and kn == "thumbnail":
+                    gthumb = poster_url(k.get("url"))
+                elif not gthumb and kn == "image":
+                    gthumb = poster_url(k.get("href") or k.get("url"))
+        for c in kids:
+            n = _local(c.tag)
+            if n in ("enclosure", "content", "player") and c.get("url"):
+                own = ""
+                for k in c:  # a thumbnail inside the media:content / enclosure itself
+                    if _local(k.tag) == "thumbnail" and poster_url(k.get("url")):
+                        own = poster_url(k.get("url"))
+                        break
+                tagged.append(media_from_attrs(c.get("url"), c.get("type"), c.get("medium"),
+                                               poster=own or c.get("thumbnail") or c.get("poster") or gthumb))
+            elif n == "link" and c.get("rel") == "enclosure" and c.get("href"):
+                tagged.append(media_from_attrs(c.get("href"), c.get("type"), poster=c.get("thumbnail") or c.get("poster")))
+            elif n == "videoId" and re.fullmatch(r"[A-Za-z0-9_-]{11}", (c.text or "").strip()):
+                tagged.append(media_entry("https://www.youtube.com/watch?v=" + c.text.strip()))
     for c in el:
         n = _local(c.tag)
         if n == "link":

@@ -283,7 +283,7 @@
   // 1.11.0: a video the entry carries (web/media.js). The wall is a screen nobody touches: it gets the label, never a player.
   const hasVideo = (e) => !!(e && window.GTMedia && window.GTMedia.has(e));
   // a list that is redrawn on every data refresh keeps a video that is playing in it
-  const setHtml = (el, html) => { if (el && !el.querySelector(".gtm-frame")) el.innerHTML = html; };
+  const setHtml = (el, html) => { if (el && !el.querySelector(".gtm-live")) el.innerHTML = html; };
   function entryHtml(e, opt) {
     const o = opt || {}, vid = hasVideo(e), [cname, family] = cat(e.cat), th = thName(e.theatre), isNew = S.lastSeen && e.ts > S.lastSeen;
     const kick = [e.cat && e.cat !== "other" ? cname : "", th].filter(Boolean).join(" · ");

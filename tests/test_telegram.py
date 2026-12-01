@@ -57,8 +57,8 @@ telegram._sleep = slept.append
 
 # ---------------- module contract ----------------
 
-check(telegram.VERSION == "1.2" and telegram.PUBLIC_OK is False and telegram.NON_COMMERCIAL is True,
-      "VERSION 1.2, PUBLIC_OK False, NON_COMMERCIAL True")
+check(telegram.VERSION == "1.3" and telegram.PUBLIC_OK is False and telegram.NON_COMMERCIAL is True,
+      "VERSION 1.3, PUBLIC_OK False, NON_COMMERCIAL True")
 check(list(telegram.FEEDS) == ["telegram"] and telegram.FEEDS["telegram"] == (telegram.poll, 300),
       "FEEDS = {'telegram': (poll, 300)}")
 check(not set(telegram.FEEDS) & set(wire.FEEDS), "feed name does not clash with the wire")
@@ -256,12 +256,13 @@ check(m1[0]["kind"] == "file" and m1[0]["url"].startswith("https://cdn4.telesco.
       m1[0]["type"] == "video", "real post: <video src> captured as kind file (token URL kept whole)")
 check(m1[1] == {"type": "video", "kind": "youtube", "id": "OAKYPALx4zw", "url": "https://www.youtube.com/watch?v=OAKYPALx4zw"} and
       len(m1) == 2, "real post: the YouTube link in the post text follows as kind youtube")
-check(telegram.make_item(RV[127472], "nexta_live", RV[127472]["t"] + 60)["media"] ==
+check([{k: v for k, v in m.items() if k != "poster"} for m in telegram.make_item(RV[127472], "nexta_live", RV[127472]["t"] + 60)["media"]] ==
       [{"type": "video", "kind": "link", "url": "https://t.me/nexta_live/127472"}],
       "real post: a video the preview will not play (no src) -> kind link to the post")
 ex = {p["id"]: p for p in telegram.parse_page(PAGE, "examplechan")[0]}
 i3 = telegram.make_item(ex[1003], "examplechan", NOW)
-check(i3["media"] == [{"type": "video", "kind": "file", "url": "https://cdn.example.invalid/video/1003.mp4"}] and i3["has_video"] is True,
+check(i3["media"] == [{"type": "video", "kind": "file", "url": "https://cdn.example.invalid/video/1003.mp4",
+                       "poster": "https://cdn.example.invalid/thumb/1003.jpg"}] and i3["has_video"] is True,
       "media-only video post: file URL in media, has_video kept")
 check("media" not in telegram.make_item(ex[1001], "examplechan", NOW), "a photo post has no media key")
 ROUND = ('<div class="tgme_widget_message" data-post="examplechan/2001"><div class="tgme_widget_message_bubble">'
@@ -290,6 +291,35 @@ mv = {x["url"]: x.get("media") for x in outv["items"]}
 check(mv["https://t.me/nexta_live/127471"][0]["kind"] == "file" and mv["https://t.me/nexta_live/127472"][0]["kind"] == "link",
       "poll(): media reaches the output items and the state file")
 check(any(x.get("media") for x in json.load(open(reset_state, encoding="utf-8"))["items"].values()), "media persists in the state file")
+
+# ---------------- video previews (1.3) ----------------
+import re as _re
+RAW = fx("real_video.html").decode("utf-8")
+want = [__import__("html").unescape(m.group(1)) for m in _re.finditer(r"video_thumb\" style=\"background-image:url\(\'([^\']+)\'\)", RAW)]
+mp = {p_["id"]: telegram.make_item(p_, "nexta_live", p_["t"] + 60)["media"] for p_ in RV.values()}
+check(len(want) == 2 and want[0].startswith("https://cdn4.telesco.pe/file/") and mp[127471][0]["poster"] == want[0],
+      "real post: the playable video carries the tgme_widget_message_video_thumb URL as poster")
+check(mp[127472] == [{"type": "video", "kind": "link", "url": "https://t.me/nexta_live/127472", "poster": want[1]}],
+      "real post: the not-playable video (kind link) carries its own thumbnail as poster")
+check(all("poster" not in m for x in mp.values() for m in x if m["kind"] == "youtube"), "a YouTube entry never gets a poster")
+RT = ROUND.replace(b'<div class="tgme_widget_message_roundvideo_wrap">', b'<div class="tgme_widget_message_roundvideo_wrap">'
+                   b'<i class="tgme_widget_message_roundvideo_thumb" style="background-image:url(\'https://cdn.example.invalid/r/2001.jpg?a=1&amp;b=2\')"></i>')
+rt = telegram.make_item(telegram.parse_page(RT, "examplechan")[0][0], "examplechan", NOW)["media"]
+check(rt[0]["poster"] == "https://cdn.example.invalid/r/2001.jpg?a=1&b=2" and "poster" not in rt[1],
+      "round video: tgme_widget_message_roundvideo_thumb read, entities decoded; the YouTube entry has none")
+check("poster" not in telegram.make_item(dict(ex[1003], video_posters=[]), "examplechan", NOW)["media"][0], "a video without a thumbnail element has no poster key")
+two = dict(ex[1003], video_srcs=["https://v.example/1.mp4", "https://v.example/2.mp4"], video_posters=["https://p.example/1.jpg", None])
+check([m.get("poster") for m in telegram.make_item(two, "examplechan", NOW)["media"]] == ["https://p.example/1.jpg", None],
+      "several videos: posters matched by order, a missing one stays absent")
+three = dict(two, video_posters=["https://p.example/1.jpg"])
+check(all("poster" not in m for m in telegram.make_item(three, "examplechan", NOW)["media"]), "more videos than thumbnails: no guessing")
+for bp in ("javascript:alert(1)", "data:image/png;base64,AA", "ftp://x.example/a.jpg", "https://x.example/" + "a" * 500):
+    bpage = ('<div class="tgme_widget_message" data-post="examplechan/3001"><div class="tgme_widget_message_bubble"><a class="tgme_widget_message_video_player" href="x">'
+             '<i class="tgme_widget_message_video_thumb" style="background-image:url(\'%s\')"></i><video src="https://v.example/3.mp4"></video></a>'
+             '<div class="tgme_widget_message_footer"><time datetime="2026-11-20T05:30:00+00:00">t</time></div></div></div>' % bp).encode()
+    check("poster" not in telegram.make_item(telegram.parse_page(bpage, "examplechan")[0][0], "examplechan", NOW)["media"][0], "unsafe / overlong poster dropped: %s" % bp[:20])
+outp = telegram.poll(now=RV[127472]["t"] + 600, fetch=lambda url, h: (200, {}, fx("real_video.html")), channels=("nexta_live",))
+check(any(m.get("poster") for x in json.load(open(reset_state, encoding="utf-8"))["items"].values() for m in x.get("media") or []), "poster persists in the state file")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("%d checks passed" % ok)

@@ -1,4 +1,4 @@
-"""Telegram channel posts from the public web previews. v1.2, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0).
+"""Telegram channel posts from the public web previews. v1.3, 2026-12-01 (Ground Truth 1.11.0; v1.1 in 1.5.0, v1.0 in 0.12.0).
 
 Feed `telegram` (called every 300 s). Each channel's public preview page `https://t.me/s/<channel>` (no login, no
 API key, the newest ~20 posts) is fetched at most once every 5 min, one channel after another, 1.5 s apart.
@@ -28,6 +28,10 @@ ISR / UKR when a post names no place. 48 h kept, newest 300 returned.
 {type "video", kind "file"} (a tokened telesco.pe CDN link; real captures 2026-12-01: 38 of 46 video posts had one);
 a video the preview will not play ("view in Telegram", mostly large files; 8 of 46) as kind "link" to the post;
 then YouTube links in the post text as kind "youtube". At most 3. Nothing is fetched: the URL was in the page.
+1.3 adds `poster` to such an entry (kind file or link): the preview frame the page already carries in the style
+`background-image:url('...')` of the post's `tgme_widget_message_video_thumb` / `tgme_widget_message_roundvideo_thumb`
+element (http(s), at most 500 characters). With several videos in one post the thumbnails are matched by order, and
+only when there are as many as the videos. Never added to YouTube entries.
 
 Terms: posts are the channels' own content, shown as short text with a link back. PUBLIC_OK is False, NON_COMMERCIAL
 is True. Several channels are partisan (rybar is Russian military-blogger content; idfofficial is a party to the
@@ -42,7 +46,7 @@ import urllib.error
 
 from . import geo, mymaps, placer, wire
 
-VERSION = "1.2"
+VERSION = "1.3"
 LICENCE = ("Telegram channel posts, each the channel's own content: short text with a link back; non-commercial, "
            "never for the trading agent, not for the public mirror.")
 ATTRIBUTION = "Public Telegram channel previews (t.me/s/<channel>); each post links to its channel."
@@ -80,6 +84,8 @@ _FWD = re.compile(r'class="tgme_widget_message_forwarded_from_name"[^>]*>(.*?)</
 _PHOTO = re.compile(r'class="[^"]*\btgme_widget_message_photo(?:_wrap)?\b')
 _VIDEO = re.compile(r'class="[^"]*\btgme_widget_message_(?:video_player|video_wrap|video|roundvideo)\b|<video\b')
 _VIDEO_SRC = re.compile(r'<video\b[^>]*?\bsrc="([^"]+)"', re.I)  # a playable file (round videos are <video> too)
+_THUMB = re.compile(r'<[^>]*\btgme_widget_message_(?:round)?video_thumb\b[^>]*>', re.I)
+_BG = re.compile(r"background-image\s*:\s*url\(\s*(?:'([^']*)'|\"([^\"]*)\"|([^)'\"\s]*))\s*\)", re.I)
 _DOC = re.compile(r'class="[^"]*\btgme_widget_message_(?:document|voice|poll|sticker|location|venue|audio)')
 _SERVICE = re.compile(r'class="[^"]*\bservice_message\b')
 _UNSUPPORTED = re.compile(r'class="[^"]*\bmessage_media_not_supported\b')  # "view in Telegram" media
@@ -168,6 +174,17 @@ def _title(text, media):
     return ("(%s)" % media if media else None), ""
 
 
+def _posters(block):
+    """Preview image URLs of the videos in one post block, in order (entities decoded, http(s) and <= 500 only)."""
+    out = []
+    for t in _THUMB.finditer(block):
+        st = re.search(r'\bstyle="([^"]*)"|\bstyle=\'([^\']*)\'', t.group(0))
+        m = _BG.search(html.unescape((st.group(1) or st.group(2)) if st else ""))
+        u = wire.poster_url(m.group(1) or m.group(2) or m.group(3)) if m else ""
+        out.append(u or None)
+    return out
+
+
 def parse_page(page, channel=None):
     """A t.me/s/ page -> (posts, skipped). posts: dicts with channel, id, t, text, views, has_photo, has_video,
     has_document, has_other_media (Telegram's "view in Telegram" box), forwarded, forwarded_from (None when the
@@ -200,6 +217,7 @@ def parse_page(page, channel=None):
                           "has_document": bool(_DOC.search(reply_cut)),
                           "has_other_media": bool(_UNSUPPORTED.search(reply_cut)),
                           "video_srcs": [u for u in (wire.media_url(v) for v in _VIDEO_SRC.findall(reply_cut)) if u],
+                          "video_posters": _posters(reply_cut),
                           "text_yt": [e for e in wire.media_from_html(text_html) if e["kind"] == "youtube"],
                           "forwarded": bool(_FWD_ANY.search(reply_cut)),
                           "forwarded_from": wire.clean(fm.group(1)) or None if fm else None})
@@ -238,6 +256,11 @@ def make_item(post, channel, now):
     files = [wire.media_entry(u, declared=True) for u in post.get("video_srcs") or ()]
     files = [e for e in files if e]
     vids = files or ([{"type": "video", "kind": "link", "url": url}] if post.get("has_video") else [])
+    posters = post.get("video_posters") or []
+    if vids and posters and (len(posters) == len(vids) or len(vids) == 1):  # 1.3: the preview frame, by order
+        for e, pu in zip(vids, posters):
+            if pu:
+                e["poster"] = pu
     vids = wire.merge_media(vids, post.get("text_yt"))
     it = {"id": hashlib.sha1(url.encode("utf-8")).hexdigest()[:16], "title": title, "url": url,
             "source": "telegram", "source_label": "@" + channel, "channel": channel, "ts_ms": int(t) * 1000,

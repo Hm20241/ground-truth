@@ -1,10 +1,11 @@
 """Video attachments for event items (Ground Truth 1.11.0). Contract: web/media.js.
 
 An event item carries `media` only when it has a video:
-    {type:'video', kind:'file'|'youtube'|'link', url, id?, mime?, title?, source?}
+    {type:'video', kind:'file'|'youtube'|'link', url, id?, mime?, title?, source?, poster?}
   file     a directly playable file URL (mp4/webm/mov) - from a direct link, or from an X post (via fxtwitter)
   youtube  an 11-character id
   link     a video on a page we cannot embed (X, Telegram, TikTok, Bluesky, Facebook, Instagram, v.redd.it ...)
+`poster` (X files only, from fxtwitter's thumbnail_url; null when it gave none) is the preview frame URL.
 Nothing here downloads or proxies video bytes; the page fetches nothing until the reader clicks.
 
 Three layers, all shared by gt/mymaps.py, gt/curated.py and gt/geoconfirmed.py:
@@ -154,6 +155,21 @@ def best_mp4(item):
     return u if u and _is_file(u) else ""
 
 
+def poster_url(u):
+    """A preview image URL fit to record (http/https, at most 500 characters), else None."""
+    u = (u or "").strip() if isinstance(u, str) else ""
+    return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) and len(u) <= 500 else None
+
+
+def needs_refetch(old):
+    """True when a cached xpost answer is too old: it lacks `videos`, or a video entry lacks the `poster` key
+    (a null poster counts as present, so an answer with no preview is not fetched again forever)."""
+    if not isinstance(old, dict) or "videos" not in old:
+        return True
+    v = old["videos"]
+    return isinstance(v, list) and any(isinstance(e, dict) and "poster" not in e for e in v)
+
+
 def videos_from_fx(tweet):
     """The `videos` list (contract shape) for an fxtwitter tweet: video and gif media with a playable mp4."""
     media = (tweet or {}).get("media") or {}
@@ -166,7 +182,8 @@ def videos_from_fx(tweet):
         if not u or u in seen:
             continue
         seen.add(u)
-        e = {"type": "video", "kind": "file", "url": u, "mime": "video/mp4", "source": "X"}
+        e = {"type": "video", "kind": "file", "url": u, "mime": "video/mp4", "source": "X",
+             "poster": poster_url(it.get("thumbnail_url"))}   # None when fxtwitter gave no preview (key kept: see needs_refetch)
         if it.get("type") == "gif":
             e["title"] = "GIF"
         out.append(e)
@@ -271,7 +288,8 @@ def candidates(feats):
         for pid in x_ids(f["properties"]):
             if pid not in seen:
                 seen.add(pid)
-                if cached_videos(pid) is None:
+                v = cached_videos(pid)
+                if v is None or any(isinstance(e, dict) and "poster" not in e for e in v):   # no answer, or one from before posters
                     out.append(pid)
     return out
 

@@ -97,7 +97,9 @@ check(me.from_urls(["https://x.com/a/status/1234567"], own_video_urls=["https://
 land, port, photo = rj("fx_video_landscape.json")["tweet"], rj("fx_video_portrait.json")["tweet"], rj("fx_photo.json")["tweet"]
 vl = me.videos_from_fx(land)
 check(vl == [{"type": "video", "kind": "file", "mime": "video/mp4", "source": "X",
-              "url": "https://video.twimg.com/amplify_video/2127670951013670913/vid/avc1/1280x720/yq2fhPuS2SbPwB47.mp4?tag=29"}], "real landscape video -> one kind-file entry, the 720p mp4 (2.2 Mbit/s x 42 s = 11 MB)")
+              "url": "https://video.twimg.com/amplify_video/2127670951013670913/vid/avc1/1280x720/yq2fhPuS2SbPwB47.mp4?tag=29",
+              "poster": "https://pbs.twimg.com/amplify_video_thumb/2127670951013670913/img/b_bjhMKD1-IPnDeG.jpg"}], "real landscape video -> one kind-file entry, the 720p mp4 (2.2 Mbit/s x 42 s = 11 MB), poster = thumbnail_url")
+check(me.videos_from_fx(port)[0]["poster"] == port["media"]["all"][0]["thumbnail_url"] and me.videos_from_fx(port)[0]["poster"].startswith("https://pbs.twimg.com/"), "real portrait video carries its thumbnail_url as poster")
 check(me.videos_from_fx(port)[0]["url"].endswith("720x1280/sOaRe984MPHeumKm.mp4?tag=14"), "real portrait video -> its 720x1280 mp4")
 check(me.videos_from_fx(photo) == [] and me.videos_from_fx({}) == [] and me.videos_from_fx(None) == [], "photos / empty tweet -> no videos")
 big = json.loads(json.dumps(land))
@@ -107,11 +109,29 @@ big["media"]["all"][0]["duration"] = 4000.0
 check(me.videos_from_fx(big)[0]["url"].endswith("480x270/FawfRgttRDTKrQvk.mp4?tag=29"), "when every variant is over the cap the smallest is used")
 check(all(".m3u8" not in m["url"] for m in vl + me.videos_from_fx(big)), "HLS playlists are never picked")
 gif = {"media": {"all": [{"type": "gif", "url": "https://video.twimg.com/tweet_video/abc.mp4", "thumbnail_url": "https://pbs.twimg.com/tweet_video_thumb/abc.jpg"}]}}
-check(me.videos_from_fx(gif) == [{"type": "video", "kind": "file", "url": "https://video.twimg.com/tweet_video/abc.mp4", "mime": "video/mp4", "source": "X", "title": "GIF"}], "gif -> file entry from the plain url")
+check(me.videos_from_fx(gif) == [{"type": "video", "kind": "file", "url": "https://video.twimg.com/tweet_video/abc.mp4", "mime": "video/mp4", "source": "X", "title": "GIF",
+                                      "poster": "https://pbs.twimg.com/tweet_video_thumb/abc.jpg"}], "gif -> file entry from the plain url, with its thumbnail as poster")
+nth = {"media": {"all": [{"type": "video", "url": "https://video.twimg.com/a/1.mp4"}]}}
+check("poster" in me.videos_from_fx(nth)[0] and me.videos_from_fx(nth)[0]["poster"] is None, "no thumbnail_url -> poster key kept, null")
+for bad_p in ("javascript:alert(1)", "ftp://x.example/a.jpg", "data:image/png;base64,AAAA", "https://x.example/" + "a" * 500, "", 5):
+    nth["media"]["all"][0]["thumbnail_url"] = bad_p
+    check(me.videos_from_fx(nth)[0]["poster"] is None, "poster dropped: %r" % str(bad_p)[:30])
+nth["media"]["all"][0]["thumbnail_url"] = "https://x.example/" + "a" * 482
+check(len(nth["media"]["all"][0]["thumbnail_url"]) == 500 and me.videos_from_fx(nth)[0]["poster"] == nth["media"]["all"][0]["thumbnail_url"], "a 500-character poster is kept")
+check(me.needs_refetch(None) and me.needs_refetch({"text": "t"}) and me.needs_refetch({"videos": [{"url": "u"}]}) and not me.needs_refetch({"videos": []})
+      and not me.needs_refetch({"videos": [{"url": "u", "poster": None}]}) and not me.needs_refetch({"videos": [{"url": "u", "poster": "https://x.example/p.jpg"}]}),
+      "needs_refetch: no videos key, or a video without the poster key; null poster and an empty list are final")
 check(all(valid_entry(m) for m in vl + me.videos_from_fx(port)), "entries are valid per the media.js contract")
 rec = me.fx_record(land)
 check(set(rec) == {"text", "created_at", "author", "handle", "likes", "views", "lang", "media", "community_note", "videos"} and rec["media"] == [{"type": "video", "url": land["media"]["all"][0]["thumbnail_url"]}]
       and rec["videos"] == vl and rec["handle"] == land["author"]["screen_name"], "fx_record keeps every old key (thumbnail media unchanged) and adds videos")
+
+os.makedirs(os.path.join(me.CACHE, "x"), exist_ok=True)
+json.dump({"videos": [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4"}]}, open(os.path.join(me.CACHE, "x", "9000001.json"), "w"))
+json.dump({"videos": [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": None}]}, open(os.path.join(me.CACHE, "x", "9000002.json"), "w"))
+check(me.candidates([{"properties": {"platform": "x", "post_id": i, "ts_ms": 1}} for i in ("9000001", "9000002")]) == ["9000001"],
+      "background lookups also redo a cached answer whose video lacks the poster key, never one with poster null")
+os.remove(os.path.join(me.CACHE, "x", "9000001.json")); os.remove(os.path.join(me.CACHE, "x", "9000002.json"))
 
 # ---------------- server.xpost ----------------
 calls = []
@@ -131,6 +151,15 @@ check(len(calls) == 1, "a cached answer with `videos` is served from disk")
 old = {"text": "t", "media": [], "community_note": False}
 os.makedirs(os.path.join(me.CACHE, "x"), exist_ok=True)
 json.dump(old, open(os.path.join(me.CACHE, "x", PORT + ".json"), "w"))
+# a cached answer whose video lacks the `poster` key (written before 1.11.0 posters) is fetched again once; a null poster is final
+lack = {"text": "t", "media": [], "community_note": False, "videos": [{"type": "video", "kind": "file", "url": "https://video.twimg.com/a/1.mp4"}]}
+json.dump(lack, open(os.path.join(me.CACHE, "x", LAND + ".json"), "w"))
+calls.clear()
+r = server.xpost(LAND)
+check(len(calls) == 1 and r["videos"] == vl and json.load(open(os.path.join(me.CACHE, "x", LAND + ".json")))["videos"] == vl, "a cached answer whose video lacks `poster` is fetched again and rewritten")
+nop = {"text": "t", "media": [], "community_note": False, "videos": [dict(vl[0], poster=None)]}
+json.dump(nop, open(os.path.join(me.CACHE, "x", LAND + ".json"), "w"))
+check(server.xpost(LAND) == nop and len(calls) == 1, "a cached null poster is served, not fetched again")
 calls.clear()
 server.feeds.get_json = lambda url, **kw: {"tweet": port}
 r = server.xpost(PORT)

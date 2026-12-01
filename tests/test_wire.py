@@ -67,8 +67,8 @@ def by_title(items, start):
 
 # ---------------- module contract ----------------
 
-check(wire.VERSION == "1.2" and wire.PUBLIC_OK is False and wire.NON_COMMERCIAL is True,
-      "VERSION 1.2, PUBLIC_OK False, NON_COMMERCIAL True")
+check(wire.VERSION == "1.3" and wire.PUBLIC_OK is False and wire.NON_COMMERCIAL is True,
+      "VERSION 1.3, PUBLIC_OK False, NON_COMMERCIAL True")
 check(list(wire.FEEDS) == ["wire"] and wire.FEEDS["wire"] == (wire.poll, 300), "FEEDS = {'wire': (poll, 300)}")
 check(all(n.isalpha() and n.islower() for n in wire.FEEDS), "feed name is lowercase letters only")
 check(wire.TIMEOUT <= 20 and "@" not in wire.UA and "mailto" not in wire.UA.lower() and "http" not in wire.UA,
@@ -355,7 +355,7 @@ check(os.path.exists(state_file) and not [f for f in os.listdir(wire.CACHE) if f
       "state saved as cache/wire_state.json, no temp file left (atomic replace)")
 check(set(out) >= {"version", "fetched_at", "count", "sources", "attribution", "items", "by_theatre", "by_country"},
       "output has the contract keys")
-check(out["version"] == "1.2" and out["fetched_at"] == "2026-11-20T06:00:00Z" and out["fetched"] == 8,
+check(out["version"] == "1.3" and out["fetched_at"] == "2026-11-20T06:00:00Z" and out["fetched"] == 8,
       "version, fetched_at, fetched")
 check(out["count"] == len(out["items"]) == 14 and out["total"] == 14, "14 stories (15 items, one title duplicate)")
 js = json.dumps(out, ensure_ascii=False)
@@ -541,6 +541,53 @@ check(med('<enclosure url="javascript:alert(1)" type="video/mp4"/><enclosure url
           '<enclosure url="data:video/mp4;base64,AAAA" type="video/mp4"/>') == [], "non-http(s) video URLs are dropped")
 check(wire.merge_media([{"type": "video", "kind": "file", "url": "https://v.example/%d.mp4" % i} for i in range(6)])[3:] == [],
       "merge_media caps at 3")
+# ---------------- video previews (1.3) ----------------
+# No real feed of the 74 read on 2026-12-01 gave a file video its own preview (Africanews: 48 mp4 enclosures, each next to a
+# generic image enclosure, which is NOT a poster; InSight Crime / North Press: thumbnails inside YouTube entries, which never
+# get one), so the forms below are SYNTHETIC in the real Media RSS tag shapes.
+check(all("poster" not in m for e in MR for m in e["media"]), "real fixture: no entry gets a poster (generic images and YouTube thumbnails are never posters)")
+check(mr["Chapo Is"][0].get("poster") is None, "real InSight Crime: the thumbnail inside a YouTube media:content is not used")
+PX = "https://img.example/p.jpg"
+check(med('<media:content url="https://v.example/c.mp4" medium="video"><media:thumbnail url="%s" width="1" height="1"/></media:content>' % PX)[0].get("poster") == PX,
+      "poster: <media:thumbnail> inside the media:content")
+check(med('<media:group><media:content url="https://v.example/c.mp4" type="video/mp4"/><media:content url="https://v.example/c2.mp4" type="video/mp4"/>'
+          '<media:thumbnail url="%s"/></media:group>' % PX)[0].get("poster") == PX, "poster: <media:thumbnail> of the same media:group")
+check(med('<media:group><media:content url="https://v.example/c.mp4" type="video/mp4"/><itunes:image xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" href="%s"/></media:group>' % PX)[0].get("poster") == PX,
+      "poster: <itunes:image> inside the same media:group")
+check(med('<media:content url="https://v.example/c.mp4" type="video/mp4" thumbnail="%s"/>' % PX)[0].get("poster") == PX and
+      med('<enclosure url="https://v.example/c.mp4" type="video/mp4" thumbnail="%s"/>' % PX)[0].get("poster") == PX, "poster: thumbnail attribute on media:content / enclosure")
+check(med('<media:content url="https://v.example/c.mp4" medium="video"><media:thumbnail url="//img.example/q.jpg"/></media:content>')[0].get("poster") == "https://img.example/q.jpg",
+      "poster: protocol-relative gets https")
+check("poster" not in med('<media:thumbnail url="%s"/><media:content url="https://v.example/c.mp4" medium="video"/>' % PX)[0] and
+      "poster" not in med('<media:thumbnail url="%s"/><enclosure url="https://v.example/c.mp4" type="video/mp4"/><enclosure url="https://v.example/i.jpg" type="image/jpeg"/>' % PX)[0] and
+      "poster" not in med('<itunes:image xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" href="%s"/><enclosure url="https://v.example/c.mp4" type="video/mp4"/>' % PX)[0],
+      "an item-level thumbnail / image / image enclosure outside the video's own element is never a poster")
+check("poster" not in med('<media:content url="https://www.youtube.com/embed/dQw4w9WgXcQ"><media:thumbnail url="%s"/></media:content>' % PX)[0], "a YouTube entry never gets a poster")
+check("poster" not in med('<media:group><media:content url="https://v.example/a.mp4" type="video/mp4"/></media:group><media:group><media:content url="https://v.example/b.mp4" type="video/mp4"/>'
+                          '<media:thumbnail url="%s"/></media:group>' % PX)[0], "a thumbnail of ANOTHER media:group is not used")
+for bp in ("javascript:alert(1)", "ftp://x.example/a.jpg", "data:image/png;base64,AAAA", "https://x.example/" + "a" * 500):
+    check("poster" not in med('<media:content url="https://v.example/c.mp4" medium="video"><media:thumbnail url="%s"/></media:content>' % bp)[0], "poster dropped: %s" % bp[:22])
+check(med('<media:content url="https://v.example/c.mp4" medium="video"><media:thumbnail url="https://x.example/%s"/></media:content>' % ("a" * 482))[0].get("poster") ==
+      "https://x.example/" + "a" * 482, "a 500-character poster is kept")
+ph = med('<description><![CDATA[<video controls poster="https://img.example/h.jpg"><source src="https://v.example/h.mp4" type="video/mp4"></video>'
+         '<video src="https://v.example/h2.mp4"></video>]]></description>')
+check(ph[0]["poster"] == "https://img.example/h.jpg" and "poster" not in ph[1], "<video poster=...> in story HTML (also through its <source>); the next video has none")
+check(med('<description>&lt;video src="https://v.example/e.mp4" poster="https://img.example/e.jpg&amp;x=1"&gt;&lt;/video&gt;</description>')[0]["poster"] == "https://img.example/e.jpg&x=1",
+      "escaped HTML: <video poster> read, entities decoded")
+check(wire.merge_media([{"type": "video", "kind": "file", "url": "https://v.example/a.mp4"}], [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}]) ==
+      [{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}], "merge_media: a duplicate copy lends its poster")
+check(wire.merge_media([{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "poster": PX},
+                        {"type": "video", "kind": "file", "url": "https://v.example/b.mp4", "poster": "javascript:x"}]) ==
+      [{"type": "video", "kind": "youtube", "id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+       {"type": "video", "kind": "file", "url": "https://v.example/b.mp4"}], "merge_media: posters on YouTube entries or with a bad URL are dropped")
+PA = {"id": "p1", "title": "Rebels seize northern town after heavy fighting overnight", "source": "x", "ts_ms": NOW * 1000 - 2 * H * 1000, "countries": [], "also_in": []}
+PB = dict(PA, id="p2", source="y", ts_ms=PA["ts_ms"] + 60000, media=[{"type": "video", "kind": "file", "url": "https://v.example/a.mp4", "poster": PX}])
+check(wire.build([PA, PB], NOW)[0][0]["media"][0]["poster"] == PX, "build(): the poster survives the story merge")
+praw = wire.parse_feed(feed('<media:content url="https://v.example/c.mp4" medium="video"><media:thumbnail url="%s"/></media:content>' % PX))[0]
+praw["title"], praw["t"] = "Rebels seize northern town after heavy fighting overnight", NOW
+pi = wire.make_item(BBCM, praw, NOW + 60)
+check(pi["media"][0]["poster"] == PX, "make_item(): poster reaches the item")
+
 # stories: the copy of a story that carries a video lends it to the story
 A = {"id": "a1", "title": "Rebels seize northern town after heavy fighting overnight", "source": "x", "ts_ms": NOW * 1000 - 2 * H * 1000,
      "countries": [], "also_in": []}

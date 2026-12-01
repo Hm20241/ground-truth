@@ -139,7 +139,18 @@ out.quiet = {
   reddit: G([{ kind: "link", url: "https://www.reddit.com/r/test/comments/abcde/t/" }]),
 };
 out.itemApi = [typeof M.itemClass, typeof M.textClass, typeof M.isPost, typeof L.isPost, typeof L.fmt, typeof M.setHideText];
-out.post = [M.isPost({ url: "https://t.me/a/1", media: [{ kind: "file", url: "https://a.example/v.mp4" }] }), M.isPost({ url: "https://t.me/a/1" }), M.itemClass({ url: "https://x.com/u/status/1", media: [{ url: "https://a.example/v.mp4" }] }), M.textClass({ url: "https://example.org/", media: [{ url: "https://a.example/v.mp4" }] })];
+var V = [{ kind: "file", url: "https://a.example/v.mp4" }], TG = "https://t.me/a/1";
+out.post = [M.isPost({ url: TG, lang: "ru", media: V }), M.isPost({ url: TG, lang: "ru" }), M.itemClass({ url: "https://x.com/u/status/1", lang: "ar", media: [{ url: "https://a.example/v.mp4" }] }), M.textClass({ url: "https://example.org/", lang: "ru", media: [{ url: "https://a.example/v.mp4" }] })];
+out.lang = {
+  ruUntranslated: [M.isPost({ url: TG, lang: "ru", media: V }), M.textClass({ url: TG, lang: "ru", media: V }), M.itemClass({ url: TG, lang: "ru", media: V })],
+  ruTranslated: [M.isPost({ url: TG, lang: "ru", translated: true, media: V }), M.textClass({ url: TG, lang: "ru", translated: { from: "ru", by: "m" }, media: V }), M.itemClass({ url: TG, lang: "ru", translated: true, media: V })],
+  en: [M.isPost({ url: TG, lang: "en", media: V }), M.textClass({ url: TG, lang: "en", media: V })],
+  noLang: [M.isPost({ url: TG, media: V }), M.textClass({ url: TG, media: V }), M.itemClass({ url: "https://x.com/u/status/1", media: V })],
+  ukTranslated: [M.isPost({ url: TG, lang: "uk", translated: true, media: V }), M.foreignText({ lang: "uk", translated: true })],
+  enGB: [M.isPost({ url: TG, lang: "en-GB", media: V }), M.foreignText({ lang: "en-GB" }), M.foreignText({ lang: "EN" })],
+  foreign: [M.foreignText({ lang: "ru" }), M.foreignText({ lang: "uk" }), M.foreignText({}), M.foreignText(null)],
+  label: [M.translatedLabel({ translated: { from: "ru" } }), M.translatedLabel({ translated: true, lang: "uk" }), M.translatedLabel({ lang: "ru" }), M.translatedLabel({ translated: true }), M.translatedLabel({ translated: { from: "<img>" } }), M.translatedLabel(null)]
+};
 // 1.13.2: video.twimg.com plays only through the same-origin relay
 const TW = "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/640x360/a.mp4?tag=12", XP = "1234567890123456789", RL = "api/xv?id=" + XP + "&i=0";
 const cf = (m) => L.clean(Object.assign({ type: "video", kind: "file" }, m));
@@ -268,7 +279,16 @@ if node:
     check("gtm-cand" not in Q["file"] and "gtm-cand" not in Q["reddit"], "file and Reddit placeholders are not candidates (Reddit, TikTok and file embeds are unchanged)")
     check("could not be played" not in "".join(Q.values()), "html() never contains the error message")
     check(o["itemApi"] == ["function"] * 6, "itemClass, textClass, isPost, logic.isPost, logic.fmt and setHideText still exist")
-    check(o["post"] == [True, False, " gtm-vid-item", ""], "isPost, itemClass and textClass still work: %s" % o["post"])
+    check(o["post"] == [True, False, " gtm-vid-item", ""], "isPost, itemClass and textClass still work (foreign untranslated Telegram/X post with video): %s" % o["post"])
+    La = o["lang"]
+    check(La["ruUntranslated"] == [True, " gtm-text", " gtm-vid-item"], "lang ru, not translated, with video: hidden (post, text class, item class): %s" % La["ruUntranslated"])
+    check(La["ruTranslated"] == [False, "", ""], "lang ru, translated: words always show: %s" % La["ruTranslated"])
+    check(La["en"] == [False, ""], "lang en shows")
+    check(La["noLang"] == [False, "", ""], "no lang (map pins carry the curator's English title) shows")
+    check(La["ukTranslated"] == [False, False], "lang uk, translated shows")
+    check(La["enGB"] == [False, False, False], "lang en-GB (and EN) shows")
+    check(La["foreign"] == [True, True, False, False], "foreignText: ru and uk true; no lang and null false: %s" % La["foreign"])
+    check(La["label"][0] == "Translated from Russian" and La["label"][1] == "Translated from Ukrainian" and La["label"][2] == "" and La["label"][3] == "Translated to English" and La["label"][4] == "Translated to English" and La["label"][5] == "", "translatedLabel: language name from translated.from or lang; empty when not translated; bad codes never reach the page: %s" % La["label"])
 
     # 1.13.2
     R = o["relay"]

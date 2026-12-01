@@ -53,7 +53,7 @@
     cc: (x.countries || []).length ? x.countries : undefined,
     where: (x.countries || []).slice(0, 3).map((a3) => (GTX.country(a3) || {}).name || a3).join(", "),
     label: x.channel ? "@" + x.channel : x.source_label || x.source, badge: (x.also_in || []).length ? `+${x.also_in.length} more` : "",
-    tr: x.translated ? { from: x.translated.from, orig: x.title_orig || "" } : undefined, media: x.media });
+    tr: x.translated ? { from: x.translated.from, orig: x.title_orig || "" } : undefined, lang: x.lang, translated: !!x.translated, media: x.media });
   GTX.stream({ key: "wire", group: "wire", label: "Wire", data: () => F().wire, items: (d) => (d.items || []).map(toFeed) });
   GTX.stream({ key: "telegram", group: "telegram", label: "Telegram", data: () => F().telegram, items: (d) => (d.items || []).map(toFeed) });
   GTX.onRender(redraw);  // the rail's theatre changed
@@ -84,7 +84,7 @@
   let LANGS = null;
   const langName = (c) => { try { LANGS = LANGS || new Intl.DisplayNames(["en"], { type: "language" }); return LANGS.of(c) || c; } catch (err) { return c; } };
   const trBadge = (x) => (x.translated
-    ? ` <span class="badge tr" title="${esc(`Machine translation from ${langName(x.translated.from)}. Original: ${x.title_orig || ""}`)}">EN · from ${esc(langName(x.translated.from))}</span>` : "");
+    ? ` <span class="badge tr" title="${esc(`Machine translation from ${langName(x.translated.from)}. Original: ${x.title_orig || ""}`)}">Translated from ${esc(langName(x.translated.from))}</span>` : "");
   function wireRow(x) {
     const also = (x.also_in || []).length;
     return `<li class="${ic(x).trim()}" style="--c:${thCol(x.theatre)}"><div class="${tc(x).trim()}">${aTag(x.url, esc(x.title))}</div>

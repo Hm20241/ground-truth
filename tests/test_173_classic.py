@@ -133,4 +133,11 @@ check(APP.count("${ic(") >= 4 and APP.count("${tc(") >= 4, "app.js marks the pop
 check("GTMedia.itemClass(o)" in W and "GTMedia.textClass(o)" in W, "ext/wire.js uses GTMedia.itemClass and textClass")
 check(W.count("ic(x)") >= 3 and W.count("tc(x)") >= 4, "Wire rows, Telegram rows and the country popup are marked")
 
+
+# 1.16.0: translated news keeps lang/translated and says it is a translation
+check("lang: x.lang, translated: !!x.translated" in W, "ext/wire.js Feed stream items keep lang and translated (boolean)")
+_app = open(os.path.join(PROJ, "web/app.js"), encoding="utf-8").read()
+check(">Translated from ${esc(langName(i.tr.from))}</span>" in _app and ">Translated from ${esc(langName(x.translated.from))}</span>" in W, "Classic Feed rows and the Wire and Telegram rows say Translated from <language>")
+check("trBadge(x)" in W and "i.tr ?" in _app, "the label is drawn only for translated items")
+
 print("ok: %d checks" % ok)

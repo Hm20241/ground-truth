@@ -252,7 +252,7 @@
     S.net = (badN && !okN) || badRun >= 4 ? "offline" : S.failed.size ? "partial" : "ok"; emit("data", name); }, 60); };
 
   function start(wall) {
-    fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then((t) => { TH.a3 = t.a3 || {}; TH.a2of = {}; Object.entries(t.a2 || {}).forEach(([c2, c3]) => { TH.a2of[c3] = c2; }); changed("th"); }).catch(() => {});
+    fetch("geo/theatres.json?v=1.16.0").then((r) => r.json()).then((t) => { TH.a3 = t.a3 || {}; TH.a2of = {}; Object.entries(t.a2 || {}).forEach(([c2, c3]) => { TH.a2of[c3] = c2; }); changed("th"); }).catch(() => {});
     fetch("geo/alert-regions.json").then((r) => r.json()).then((fc) => { fc.features.forEach((f) => S.reg.set(f.id, f)); changed("reg"); }).catch(() => {});
     // only the extra pin feeds the server lists in its status: one it has never run would answer "not found"
     const extras = () => { const fs = (S.d.status || {}).feeds || {}; return EXTRA.filter((n) => n in fs); };
@@ -333,11 +333,11 @@
     [["wire", "News wire", "news"], ["telegram", "Telegram", "send"]].forEach(([name, kind, glyph]) => ((d[name] || {}).items || []).forEach((i) => {
       const t = WIRE_TOPIC[i.category];
       add({ id: name[0] + i.id, ts: i.ts_ms, title: i.title, kind, label: kind, group: name, topics: t ? [t] : [], glyph, src: i.source_label, region: i.theatre,
-        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], ccs: i.countries || [], url: safeUrl(i.url), media: i.media, summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
+        place: (i.countries || []).slice(0, 2).map(ccName).join(", "), cc: (i.countries || [])[0], ccs: i.countries || [], url: safeUrl(i.url), media: i.media, lang: i.lang, translated: !!i.translated, summary: i.summary, urlLabel: name === "wire" ? "Read the article" : "Open the post on Telegram",
         facts: (i.also_in || []).length ? [["Also reported by", i.also_in.slice(0, 4).map((x) => (typeof x === "string" ? x : x.source_label || x.source || "")).filter(Boolean).join(", ")]] : [] });
     }));
     ((d.official || {}).items || []).forEach((i, n) => add({ id: "o" + hash(i.url || i.title + n), ts: isDay(i.date) ? dayMs(i.date) : isoMs(i.date), dateOnly: isDay(i.date) ? i.date : null,
-      title: i.title, kind: "Official statement", label: "Official statement", group: "official", topics: ["official"], glyph: "officer", src: i.source, url: safeUrl(i.url), media: i.media, urlLabel: "Read the statement" }));
+      title: i.title, kind: "Official statement", label: "Official statement", group: "official", topics: ["official"], glyph: "officer", src: i.source, url: safeUrl(i.url), media: i.media, lang: i.lang, translated: !!i.translated, urlLabel: "Read the statement" }));
     ((d.ukmto || {}).items || []).forEach((i) => add({ id: "u" + i.num, ts: isDay(i.date) ? dayMs(i.date) : isoMs(i.date), dateOnly: isDay(i.date) ? i.date : null,
       title: `${i.type} at sea: ${i.where || "place not given"}`, kind: "Sea incident", label: "Sea incident", group: "sea", topics: ["sea"], glyph: "anchor", src: "UKMTO notice " + i.num,
       place: i.where, ll: i.coord || null, url: safeUrl(i.url), summary: i.text, urlLabel: "Open the UKMTO notice", tone: i.type === "Attack" ? "red" : "blue",

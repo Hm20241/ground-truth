@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0 (2026-12-01): translated video posts show their English
+- **Translated text shows:** the hide-the-words rule for Telegram and X video posts now applies only while a post is in another language and has no English translation yet. English posts and translated posts show their words, so you read the English translation next to the video.
+- **Label:** a translated item says "Translated from Russian" (or whichever language) in its meta line in all four themes, so you know it is a machine translation.
+- **Corner button:** it now reads "Untranslated foreign text is hidden. Show it".
+- **Code:** `web/media.js` (`GTMedia.foreignText`, `translatedLabel`) and the four themes, which now keep each item's `lang` and `translated` fields.
+
 ## 1.15.0 (2026-12-01): X videos play, a Last 24 hours block, and flags on tickers and rows
 - **X videos play:** X's video host refuses requests that carry another site's address, which browsers always send for video, so X videos never played. A small same-origin relay (`/api/xv?id=<post id>&i=<n>`) now fetches the file without that address and passes it on, with range requests. It only serves video files that belong to an X post the server has already looked up, from video.twimg.com, so it cannot be used as an open proxy.
 - **Last 24 hours (Dispatch front page):** a plain-language summary, counts by theatre, an hourly strip with the overnight hours (8 PM to 8 AM Eastern) marked, and the top events of the day with their video. There is deliberately no comparison with the day before: the sources do not all keep two days of history, so it was misleading.

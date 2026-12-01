@@ -432,8 +432,28 @@
   // (localStorage gt.media.hideText, default hidden) hides the marked text on every theme at once through a body class, no repaint;
   // a small toggle in the corner of the page brings the text back. Items without a video, and every other source, are never touched.
   var POST_HOST = /^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com|t\.me)\//i;
+  // 1.16.0: the post's words are hidden only while they are in another language and have no English translation yet. The translation
+  // job (every 5 minutes) puts the English in `title`/`summary` and sets `translated`; items with no `lang` (map pins carry the
+  // curator's English title) and English items always show their words.
+  M.foreignText = function (item) {
+    if (!item || typeof item !== "object") return false;
+    var l = String(item.lang || "").toLowerCase();
+    return !!l && l !== "en" && l.slice(0, 3) !== "en-" && !item.translated;
+  };
+  // 1.16.0: plain-text label for a machine-translated item, "Translated from Russian"; "" when the item is not translated.
+  // Returns escaped text, safe to put in HTML. The language comes from translated.from, else lang, else the label has no language.
+  M.translatedLabel = function (item) {
+    if (!item || typeof item !== "object" || !item.translated) return "";
+    var code = (typeof item.translated === "object" && item.translated.from) || item.lang || "";
+    code = String(code).slice(0, 12);
+    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(code)) return "Translated to English";
+    var name = code;
+    try { if (typeof Intl !== "undefined" && Intl.DisplayNames) name = new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code; } catch (e) { name = code; }
+    return "Translated from " + esc(name);
+  };
   M.isPost = function (item) {
     if (!item || typeof item !== "object" || !M.has(item)) return false;
+    if (!M.foreignText(item)) return false;
     var k = String(item.kind || item.type || item.src || item.source_kind || "").toLowerCase();
     if (k === "telegram" || k === "tg" || k === "x" || k === "twitter") return true;
     var u = [item.url, item.link, item.href, item.permalink].filter(function (v) { return typeof v === "string"; });
@@ -450,7 +470,7 @@
     document.body.classList.toggle("gtm-hide-text", on);
     var b = document.getElementById("gtm-textbtn");
     if (!on) reviveTg();
-    if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Video posts: text hidden. Show text" : "Video posts: text shown. Hide text"; }
+    if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Untranslated foreign text is hidden. Show it" : "Foreign text is shown. Hide it when untranslated"; }
   }
   function textToggle() {
     var has = !!document.querySelector(".gtm-vid-item"), b = document.getElementById("gtm-textbtn");
@@ -462,6 +482,7 @@
     } else if (!has && b) b.remove();
   }
   M.logic.isPost = M.isPost;
+  M.logic.translatedLabel = M.translatedLabel;
   (function wirePref() {
     function go() { if (!document.body || typeof MutationObserver === "undefined") return; applyPref(); var t = null; new MutationObserver(function () { clearTimeout(t); t = setTimeout(textToggle, 200); }).observe(document.body, { childList: true, subtree: true }); textToggle(); }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();

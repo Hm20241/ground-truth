@@ -141,7 +141,7 @@
     return { id: "ou:" + it.id, ts: tsOf(it), day: false, title: it.title, url: it.url, where: it.where || "", th, ll, zoom: ZOOM[it.place] || 4,
       cc: cc.length ? cc : undefined, cat: c.cat, badge: it.active ? sevOf(it)[0] : "resolved", label: `${short} · ${it.provider || it.source || "?"}`,
       text: [it.summary, arr(it.regions).join(" "), it.provider].filter(Boolean).join(" "),
-      tr: it.translated ? { from: it.translated.from || it.lang || "", orig: it.title_orig || "" } : undefined,
+      tr: it.translated ? { from: it.translated.from || it.lang || "", orig: it.title_orig || "" } : undefined, lang: it.lang, translated: !!it.translated,
       pop: ll ? () => openItem(c.key, it) : undefined };
   }
   // A feed's stream (and its Feed chip) is registered once the server runs that feed, so a page without these feeds

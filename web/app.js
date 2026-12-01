@@ -1181,7 +1181,7 @@
   const feedOff = new Set((() => { try { return JSON.parse(localStorage.getItem("gt-feed-off") || "[]"); } catch (err) { return []; } })());
   // country -> [theatre, lon, lat, name], from tools/build_theatres.py (the server's own placement rule)
   let TH = { a3: {}, a2: {}, names: {} };
-  fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.16.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
   function country(k) {
     if (!k) return null;
     const s = String(k).trim(), u0 = s.toUpperCase();  // ISO-3, ISO-2, or a name ("Côte d’Ivoire", "Mexico Travel Advisory")
@@ -1502,7 +1502,7 @@
   // items in English when it holds a translation (Claude, from a job on the Mac); the original is in the tag's tooltip.
   let LANG_NAMES = null;
   const langName = (c) => { try { LANG_NAMES = LANG_NAMES || new Intl.DisplayNames(["en"], { type: "language" }); return LANG_NAMES.of(c) || c; } catch (err) { return c; } };
-  const trTag = (i) => (i.tr ? `<span class="badge tr" title="${esc(`Machine translation from ${langName(i.tr.from)}. Original: ${i.tr.orig}`)}">EN · from ${esc(langName(i.tr.from))}</span>` : "");
+  const trTag = (i) => (i.tr ? `<span class="badge tr" title="${esc(`Machine translation from ${langName(i.tr.from)}. Original: ${i.tr.orig}`)}">Translated from ${esc(langName(i.tr.from))}</span>` : "");
   function streamRow(i, n) {
     const cat = i.cat && i.cat !== "other" && CATS[i.cat], g = FG[i.group] || FG.map, c = cat ? cat[1] : g[1], u = linkUrl(i.url);
     const ks = i.cn || [], nm = new Set(ks.map((k) => k.name));  // 1.4.0: a where that only lists the bar's countries is dropped

@@ -14,6 +14,8 @@
   WF.vid = vid;
   WF.hasVid = (item) => !!(window.GTMedia && item && item.media && window.GTMedia.has(item));
   // 1.13.0 video-only posts: ic marks the container, tc the element that holds the post's own words ("" when GTMedia is absent or the item is not a post with video)
+  // 1.16.0: " · Translated from Russian" for a machine-translated log entry (GTMedia escapes it); nothing otherwise
+  WF.tlab = (item) => { try { const t = item && item.translated && window.GTMedia && window.GTMedia.translatedLabel ? window.GTMedia.translatedLabel(item) : ""; return t ? ` · <span class="tlab">${t}</span>` : ""; } catch (err) { return ""; } };
   WF.ic = (item) => (window.GTMedia && window.GTMedia.itemClass ? window.GTMedia.itemClass(item) : "");
   WF.tc = (item) => (window.GTMedia && window.GTMedia.textClass ? window.GTMedia.textClass(item) : "");
   WF.tw = (item, html) => { const c = WF.tc(item); return c ? `<span class="${c.trim()}">${html}</span>` : html; };

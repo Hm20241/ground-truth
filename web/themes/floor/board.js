@@ -103,7 +103,7 @@
       const u = WF.url(i.url), sv = ["", "Elevated", "Active"][i.sev];
       rows.push(`<li class="le s${i.sev}${WF.ic(i)}"><span class="bar" title="${sv || "Routine"}"></span><time title="${esc(i.tip || WF.when(i.t))}">${i.noTime ? "no time" : esc(WF.fmtT(i.t))}</time>
         <div class="tx">${u ? `<a${WF.tc(i) ? ` class="${WF.tc(i).trim()}"` : ""} href="${esc(u)}" target="_blank" rel="noopener" data-k="l-${esc(i.id)}">${esc(i.title)}</a>` : `<b${WF.tc(i) ? ` class="${WF.tc(i).trim()}"` : ""}>${esc(i.title)}</b>`}
-          <span class="meta">${WF.hasVid(i) ? `<span class="vidl">▶ Video</span> · ` : ""}${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${WF.ccHtml(i) ? " · " + WF.ccHtml(i) : ""}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}${u && WF.ic(i) ? ` · <a class="srcl" href="${esc(u)}" target="_blank" rel="noopener">Open post ↗</a>` : ""}</span>${i.sum ? `<span class="sum${WF.tc(i)}">${esc(i.sum)}</span>` : ""}${WF.vid(i, true)}</div>
+          <span class="meta">${WF.hasVid(i) ? `<span class="vidl">▶ Video</span> · ` : ""}${i.tag && i.tag !== "Other" ? `<span class="sv">${esc(i.tag)}</span> · ` : ""}${esc(i.src || "")}${WF.tlab(i)}${WF.ccHtml(i) ? " · " + WF.ccHtml(i) : ""}${i.theatre && S.theatre === "global" && WF.tname(i.theatre) ? " · " + esc(WF.tname(i.theatre)) : ""}${u && WF.ic(i) ? ` · <a class="srcl" href="${esc(u)}" target="_blank" rel="noopener">Open post ↗</a>` : ""}</span>${i.sum ? `<span class="sum${WF.tc(i)}">${esc(i.sum)}</span>` : ""}${WF.vid(i, true)}</div>
         ${i.ll ? `<button type="button" class="ibtn go" data-go="${esc(i.id)}" data-k="g-${esc(i.id)}" title="Show on the map">◎<span class="sr">Show on the map</span></button>` : "<span></span>"}</li>`);
     });
     if (LOG.length > shown.length) rows.push(`<li><button type="button" class="more" data-act="more" data-k="more">Show ${nf(Math.min(120, LOG.length - shown.length))} more</button></li>`);
@@ -156,7 +156,7 @@
   }
   const tkPauseLabel = () => { const b = $("tkPause"); b.setAttribute("aria-pressed", String(tk.user)); b.textContent = tk.user ? "Play" : "Pause"; };
   function tickerBoot() {
-    fetch("geo/theatres.json?v=1.15.0").then((r) => r.json()).then(WF.ccSet).catch(() => {});  // flags and names for the ticker
+    fetch("geo/theatres.json?v=1.16.0").then((r) => r.json()).then(WF.ccSet).catch(() => {});  // flags and names for the ticker
     const view = $("tkView");
     $("tkPause").addEventListener("click", () => { tk.user = !tk.user; try { localStorage.setItem(TK_KEY, tk.user ? "1" : "0"); } catch (e) { /* private window */ } tkPauseLabel(); });
     view.addEventListener("mouseenter", () => { tk.hover = true; }); view.addEventListener("mouseleave", () => { tk.hover = false; });

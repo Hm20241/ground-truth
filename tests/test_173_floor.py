@@ -163,4 +163,10 @@ check("WF.tw(n, esc(n.title))" in PANELS and "WF.tw(i, esc(i.title))" in PANELS 
 check(re.search(r"kind: \"tg\"", PANELS) is not None and 'media: i.media, kind: "wire"' in PANELS, "the Telegram and wire log entries keep the kind/url/media fields GTMedia.isPost reads")
 check(HTML.index("media.js") < HTML.index("themes/floor/core.js"), "media.js loads before the Floor's own scripts")
 
+
+# 1.16.0: translated news keeps lang/translated and says it is a translation
+check(PANELS.count("lang: i.lang, translated: !!i.translated") >= 3, "floor wire, Telegram and power log entries keep lang and translated (boolean)")
+_fm = read("web/themes/floor/map.js"); _fb = read("web/themes/floor/board.js")
+check("WF.tlab = " in _fm and "translatedLabel" in _fm and "item.translated" in _fm and "WF.tlab(i)" in _fb, "floor log meta carries the Translated-from label, only for translated entries")
+
 print("test_173_floor: %d checks passed" % ok)

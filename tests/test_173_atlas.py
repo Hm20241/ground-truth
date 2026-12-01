@@ -179,4 +179,11 @@ check("window.GTMedia ?" in _ui, "atlas helper calls are guarded")
 check(_ui.count("d-wrap") == 1 and "</div></div>`;" in _ui, "atlas detail wrapper is closed")
 check('r-meta">${metaOf(e)}' in _ui, "atlas meta line is not marked as text")
 
+
+# 1.16.0: translated news keeps lang/translated and says it is a translation
+_core = read("web/themes/atlas/core.js")
+check(_core.count("lang: i.lang, translated: !!i.translated") >= 2, "atlas wire/telegram (and official) entries keep lang and translated (boolean)")
+check("tlab(e) + (A.hasVideo(e)" in _ui and "tlab(c)" in _ui and "translatedLabel" in _ui, "atlas row meta and detail meta carry the Translated-from label")
+check("e && e.translated" in _ui, "atlas label only for translated entries")
+
 print("test_173_atlas: %d checks passed" % ok)

@@ -53,7 +53,9 @@
   // ---------- small builders ----------
   const toneCol = (t) => (t === "red" ? "var(--red)" : t === "amber" ? "var(--amber)" : t === "blue" ? "var(--blue)" : "");
   const disc = (e) => (e.c ? `<span class="disc" style="--c:${e.c}">${ico(e.glyph)}</span>` : `<span class="disc plain"${toneCol(e.tone) ? ` style="color:${toneCol(e.tone)}"` : ""}>${ico(e.glyph || "dot")}</span>`);
-  const metaOf = (e, wall) => (e.group === "pins" ? [esc(e.label), A.placeHtml(e), esc(A.whenShort(e))] : [esc(e.src || e.kind), A.placeHtml(e), esc(A.whenShort(e))]).filter(Boolean).join(" · ") + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
+  // 1.16.0: " · Translated from Russian" on a machine-translated item (GTMedia escapes it); nothing otherwise
+  const tlab = (e) => { try { const t = e && e.translated && window.GTMedia && window.GTMedia.translatedLabel ? window.GTMedia.translatedLabel(e) : ""; return t ? ` · <span class="r-tl">${t}</span>` : ""; } catch (err) { return ""; } };
+  const metaOf = (e, wall) => (e.group === "pins" ? [esc(e.label), A.placeHtml(e), esc(A.whenShort(e))] : [esc(e.src || e.kind), A.placeHtml(e), esc(A.whenShort(e))]).filter(Boolean).join(" · ") + tlab(e) + (A.hasVideo(e) ? ` · <span class="r-vid">${wall ? "▶ video" : "▶ Video"}</span>` : "");
   // 1.11.0: the player sits beside the row button, never inside it (a button cannot hold a button)
   const vid = (e, compact) => (A.hasVideo(e) ? `<div class="r-media">${window.GTMedia.html(e, compact ? { compact: true } : null)}</div>` : "");
   const gi = (e) => (window.GTMedia ? window.GTMedia.itemClass(e) : ""), gt = (e) => (window.GTMedia ? window.GTMedia.textClass(e) : "");
@@ -315,7 +317,7 @@
     const ll = c.ll || (S.cc.get(c.cc) || {}).ll, url = A.safeUrl(c.url);
     return `<div class="d-wrap${gi(c)}" style="display:contents"><div class="d-top">${disc(c)}<div style="min-width:0;flex:1"><div class="d-kind">${esc(c.label || c.kind)}</div><h2 class="d-title${gt(c)}" id="dtitle" tabindex="-1">${esc(c.title)}</h2></div>
       ${back ? "" : `<button type="button" class="d-close" data-act="close" aria-label="Close this card">${ico("close")}</button>`}</div>
-      <p class="d-meta">${[c.place ? `<b>${A.placeHtml(c)}</b>` : "", c.src ? esc(c.src) : ""].filter(Boolean).join(" · ")}${c.ts ? `${c.place || c.src ? "<br>" : ""}${esc(A.when(c))}` : ""}</p>
+      <p class="d-meta">${[c.place ? `<b>${A.placeHtml(c)}</b>` : "", c.src ? esc(c.src) : "", tlab(c) ? tlab(c).slice(3) : ""].filter(Boolean).join(" · ")}${c.ts ? `${c.place || c.src ? "<br>" : ""}${esc(A.when(c))}` : ""}</p>
       ${c.summary ? `<p class="d-sum${gt(c)}">${esc(String(c.summary).slice(0, 700))}${String(c.summary).length > 700 ? "…" : ""}</p>` : ""}
       ${(c.facts || []).length ? `<dl class="d-facts">${c.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${!c.ll && ll ? `<p class="d-note">Placed by country from its text, not at an exact spot: the dashed ring marks ${esc(A.ccName(c.cc))}.</p>` : !ll ? `<p class="d-note">${c.cc && !A.has("news_geo") ? "The place is not known on this copy, so the map does not move." : "This entry names no place, so the map does not move."}</p>` : ""}

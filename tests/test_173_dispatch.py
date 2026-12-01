@@ -270,4 +270,11 @@ console.log(JSON.stringify(out));
     check('<span class="tick-c"><span class="tick-cn">Nowhere</span></span>' in o["noflag"], "a country with no ISO-2 code prints its name and no flag span")
     check("undefined" not in r.stdout and "null" not in r.stdout, "nothing prints undefined or null")
 
+
+# 1.16.0: translated news keeps lang/translated and says it is a translation
+_dd = read("web/themes/dispatch/dispatch.js")
+check("lang: i.lang, translated: !!i.translated" in _dd, "dispatch wire/telegram entries keep lang and translated (boolean)")
+check(_dd.count("${tlab(e)}") == 2 and "translatedLabel" in _dd and "e && e.translated" in _dd, "dispatch kickers (entry and last-24 row) carry the Translated-from label only for translated items")
+check("GTMedia.itemClass(e)" in _dd and "GTMedia.textClass(e)" in _dd, "dispatch still marks items with itemClass/textClass")
+
 print("ok: %d checks" % ok)

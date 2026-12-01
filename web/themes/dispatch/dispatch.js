@@ -193,7 +193,7 @@
   const flagOf = (a2) => (!/^[A-Z]{2}$/.test(a2 || "") ? "" : FLAGS ? String.fromCodePoint(...[...a2].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : a2);
   // "🇺🇦 Ukraine" as HTML for a kicker line: the flag is aria-hidden, the name is text; no country, no output
   const ctryHtml = (e) => { const c = countryOf(e); return c ? (c.a2 && flagOf(c.a2) ? `<span class="fl" aria-hidden="true">${esc(flagOf(c.a2))}</span> ` : "") + esc(c.name) : ""; };
-  fetch("geo/theatres.json?v=1.15.0", { cache: "force-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("theatres " + r.status)))).then((t) => { TH = t; a2of = null; if (S.loadedAt) emit("data"); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.16.0", { cache: "force-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("theatres " + r.status)))).then((t) => { TH = t; a2of = null; if (S.loadedAt) emit("data"); }).catch(() => {});
 
   function buildEntries() {
     const out = [];
@@ -207,7 +207,7 @@
     [["wire", "w"], ["telegram", "t"]].forEach(([name, k]) => ((S.feeds[name] || {}).items || []).forEach((i) => {
       if (!Number.isFinite(i.ts_ms) || !i.ts_ms || !i.title) return;   // 1.7.3: a time that is not a number would stop the whole list drawing
       out.push({ id: k + i.id, ts: i.ts_ms, title: i.title, url: httpUrl(i.url), src: name, srcLabel: i.source_label || (name === "wire" ? "News wire" : "Telegram"),
-        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, media: i.media, cc: i.cc || i.countries, summary: name === "wire" ? i.summary : "" });
+        theatre: i.theatre && THEATRES[i.theatre] ? i.theatre : "", cat: i.category, media: i.media, cc: i.cc || i.countries, summary: name === "wire" ? i.summary : "", lang: i.lang, translated: !!i.translated });
     }));
     out.sort((a, b) => b.ts - a.ts);
     S.entries = out;
@@ -308,6 +308,8 @@
     return fmtDay(ts);
   }
   // 1.11.0: a video the entry carries (web/media.js). The wall is a screen nobody touches: it gets the label, never a player.
+  // 1.16.0: " · Translated from Russian" for a machine-translated item (GTMedia escapes it); nothing otherwise
+  const tlab = (e) => { try { const t = e && e.translated && window.GTMedia && window.GTMedia.translatedLabel ? window.GTMedia.translatedLabel(e) : ""; return t ? ` · <span class="e-tl">${t}</span>` : ""; } catch (err) { return ""; } };
   const hasVideo = (e) => !!(e && window.GTMedia && window.GTMedia.has(e));
   // a list that is redrawn on every data refresh keeps a video that is playing in it
   const setHtml = (el, html) => { if (el && !el.querySelector(".gtm-live")) el.innerHTML = html; };
@@ -323,7 +325,7 @@
     return `<article class="entry${isNew ? " isnew" : ""}${window.GTMedia ? window.GTMedia.itemClass(e) : ""}" data-id="${esc(e.id)}">
       ${time}
       <div class="e-body">
-        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${cty ? cty + " · " : ""}${esc(kick || SRC[e.src])}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
+        <p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${cty ? cty + " · " : ""}${esc(kick || SRC[e.src])}${tlab(e)}${vid ? ` · <span class="e-vid">${o.wall ? "▶ video" : "▶ Video"}</span>` : ""}${isNew ? ' <span class="newtag">New</span>' : ""}</p>
         <h3 class="e-title${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${title}</h3>
         ${o.full && e.summary ? `<p class="e-sum${window.GTMedia ? window.GTMedia.textClass(e) : ""}">${esc(e.summary)}</p>` : ""}
         ${vid && !o.wall ? window.GTMedia.html(e, o.full ? null : { compact: true }) : ""}
@@ -461,7 +463,7 @@
       const line = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
       const hid = post ? ` <span class="gtm-text">${esc(e.title)}</span>` : "";   // the post's own words come back only when the reader turns the text on
       return `<li class="l24-item${window.GTMedia ? window.GTMedia.itemClass(e) : ""}"><time class="e-time" datetime="${new Date(e.ts).toISOString()}">${esc(when(e.ts))}</time>
-        <div class="e-body"><p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${ctryHtml(e) ? ctryHtml(e) + " · " : ""}${esc([cname, place].filter(Boolean).join(" · "))}${vid ? ` · <span class="e-vid">▶ Video</span>` : ""}</p>
+        <div class="e-body"><p class="e-kick"><i class="dot f-${family}" aria-hidden="true"></i>${ctryHtml(e) ? ctryHtml(e) + " · " : ""}${esc([cname, place].filter(Boolean).join(" · "))}${tlab(e)}${vid ? ` · <span class="e-vid">▶ Video</span>` : ""}</p>
         <p class="l24-text">${line}${hid}</p>
         ${vid ? window.GTMedia.html(e, { compact: true }) : ""}
         <p class="e-src">${e.src === "pin" ? "Event map" : esc(SRC[e.src] + " · " + e.srcLabel)}${e.ll ? ` · <button type="button" class="linkbtn" data-show="${esc(e.pid)}">Show on the map</button>` : ` · <a href="#/feed">Open the feed</a>`}</p></div></li>`;

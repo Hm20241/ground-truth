@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 (2026-12-01): version bump
+- No change to what this copy does; the version moves with new optional private pages on self-hosted copies (charts and a calendar).
+
+## 1.9.0 (2026-12-01): read-aloud on every section
+- **Listen buttons:** every section on all four pages (Classic, Atlas, Dispatch, Watch Floor), and each tab on Classic, now has a "Listen" button. It uses the browser's own speech voices (`speechSynthesis`), so it is free, runs on the device and sends nothing anywhere.
+- **Natural sound:** it picks the best English voice installed (Premium, Enhanced, Natural or Siri voices first, never novelty voices), reads sentence by sentence at a relaxed pace, and says figures the way a person would ("5.1 percent", "12 basis points", "5.2 trillion dollars").
+- **Player:** a small bar appears while it reads, with Stop, speed and voice (saved in the browser). If only basic voices are installed it says how to add a free Premium one on a Mac.
+- **Code:** one new file, `web/say.js`, loaded by the four pages. It reads headings, paragraphs, list items and the first rows of each table, up to about 5,000 characters a section.
+- **Self-hosted copies:** the optional private pages get the same buttons and a short summary at the top.
+
 ## 1.8.2 (2026-11-26): version bump
 - No change to what this copy does; the version moves with a layout fix to an optional private page on self-hosted copies.
 

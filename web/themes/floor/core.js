@@ -116,7 +116,7 @@
     analysis: ["analysis", (r) => r.picture || null],
     czib_geo: ["czib_geo", (r) => r], outages_geo: ["outages_geo", (r) => r], advisories_geo: ["advisories_geo", (r) => r],
   };
-  ["wire", "telegram", "front", "mil", "tfr", "gpsjam", "ships", "ukmto", "portwatch", "power", "cables", "tsunami", "radiation", "cloud", "cellular", "websites", "cyber",
+  ["wire", "telegram", "front", "mil", "tfr", "gpsjam", "ships", "ukmto", "portwatch", "power", "cables", "ofac", "ntas", "tsunami", "radiation", "cloud", "cellular", "websites", "cyber",
     "quakes", "hazards", "official"].forEach((n) => { SRC[n] = feedOf(n); });
 
   // ---------- pins: one rule, the same as the Classic theme (web/app.js mergeEvents, web/ext/curated.js) ----------

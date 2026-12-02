@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.2 (2026-12-02): sanctions and threat bulletins in every theme
+- **Dispatch, Atlas and Floor:** the sanctions notices (OFAC) and US terrorism advisory block now shows real data instead of "Not in this theme yet".
+- **Code:** `web/outages-view.js` plus the three themes' Official pages.
+
 ## 1.17.1 (2026-12-02): tsunami and radiation blocks in every theme
 - **Dispatch, Atlas and Floor:** Tsunami warnings (NOAA and Japan bulletins) and Radiation (German dose-rate network) now show real data instead of "Not in this theme yet".
 - **Code:** `web/outages-view.js` plus the three themes' hazards pages.

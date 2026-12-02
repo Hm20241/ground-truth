@@ -158,6 +158,7 @@
     return one("Power", ["power"], O.power(D.power, f)) + one("Mobile networks", ["cellular"], O.cellular(D.cellular, f)) + one("Websites and cloud", ["websites", "cloud"], O.online(D.websites, D.cloud, f)) + one("Undersea cables", ["cables"], O.cables(D.cables)); };
   const gtoHaz = () => { const O = window.GTOutages; if (!O) return ""; const f = (ms) => WF.when(ms);
     return [["Tsunami warnings", "tsunami"], ["Radiation", "radiation"]].map(([t, n]) => sub(t) + (gone(n) ? note(NOC) : D[n] ? `<div class="gto">${O[n](D[n], f)}</div>` : note("Loading…"))).join(""); };
+  const gtoSanc = () => { const O = window.GTOutages; if (!O) return ""; return sub("Sanctions and threat bulletins") + (gone("ofac") && gone("ntas") ? note(NOC) : D.ofac || D.ntas ? `<div class="gto">${O.sanctions(D.ofac, D.ntas)}</div>` : note("Loading…")); };
   function outA() {
     const io = (D.summary || {}).internet_outages || {}, w = io.watched_countries || [], el = io.largest_elsewhere || [];
     const one = (c) => row({ lead: lead.mark(c.ongoing ? "red" : ""), name: esc(c.country), sub: `${c.ongoing ? "Ongoing" : "Ended"} · last seen ${esc(WF.ago(WF.ms(c.last)))}`, val: "" });
@@ -215,7 +216,7 @@
       html: WF.wait(["summary"]) || (gone("advisories") ? note(NOC) : "") || row({ lead: lead.mark("red"), name: "Do not travel", sub: "Level 4", val: nf(ta.level4), small: "countries" }) + row({ lead: lead.mark("amber"), name: "Reconsider travel", sub: "Level 3", val: nf(ta.level3), small: "countries" }) +
         row({ lead: lead.mark(ch.length ? "amber" : ""), name: "Level changes", sub: ta.watching_since ? `since ${esc(WF.fmtDay(WF.ms(ta.watching_since)))}` : "", val: nf(ch.length) }) +
         (up.length ? sub("Updated in 14 days, level 3 or 4") + up.map((u) => row({ lead: lead.mark(u.level === 4 ? "red" : "amber"), name: esc(u.country), sub: esc(u.date || ""), val: "", small: "level " + esc(u.level) })).join("") : "") +
-        placeholder("Sanctions and US terror advisories", "New sanctions designations and the US terror-advisory bulletin.", ["ofac", "ntas"]) };
+        gtoSanc() };
   }
   function offC() {
     const em = (D.alerts || {}).embassy || {}, c = em.counts || {}, its = (em.items || []).slice().sort((a, b) => b.t - a.t).slice(0, 2);
@@ -231,6 +232,6 @@
     outages: { name: "Outages and cyber", about: "Internet, power, mobile, web, cloud", view: "outages", need: ["outages_geo", "power", "cloud", "cellular", "websites", "cyber", "cables"], panels: [outA, outB, outC],
       log: () => [...make("power", "power"), ...make("cellular", "cellular"), ...make("websites", "websites"), ...make("cloud", "cloud"), ...make("cyber", "cyber"), ...news(["cyber", "energy"])], kinds: ["power", "cellular", "websites", "cloud", "cyber", "pin", "wire", "tg"], what: "service incidents, cyber items and outage news" },
     hazards: { name: "Hazards", about: "Earthquakes and disaster alerts", view: "hazards", need: ["quakes", "hazards", "tsunami", "radiation"], panels: [hazA, hazB, hazC], log: () => [...make("quake", "quakes"), ...make("hazard", "hazards")], kinds: ["quake", "hazard"], what: "earthquakes and disaster alerts" },
-    official: { name: "Official", about: "Statements, travel advisories, embassies", view: "advisories", need: ["official", "advisories_geo"], panels: [offA, offB, offC], log: () => [...make("official", "official"), ...make("embassy", "alerts")], kinds: ["official", "embassy"], what: "official statements and embassy alerts" },
+    official: { name: "Official", about: "Statements, travel advisories, embassies", view: "advisories", need: ["official", "advisories_geo", "ofac", "ntas"], panels: [offA, offB, offC], log: () => [...make("official", "official"), ...make("embassy", "alerts")], kinds: ["official", "embassy"], what: "official statements and embassy alerts" },
   };
 })();

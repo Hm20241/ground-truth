@@ -47,7 +47,15 @@
   const radiation = (d, fmt) => { if (!d) return wait(d, "Radiation data"); const s = d.summary || {}, m = s.max || {}, ms = Date.parse(s.measured_until || "") || 0;
     return `<p class="gto-s">${s.flagged ? badge(nf(s.flagged) + " stations flagged", "bad") : badge("no stations flagged", "ok")} ${s.network_flag ? badge("network-wide rise", "bad") : ""}</p>`
       + `<p class="gto-f">Germany, BfS network: <b>${nf(s.reporting)}</b> of ${nf(s.stations)} stations reporting. Typical level <b>${esc(s.network_median_usv)}</b> µSv/h ${typeof s.network_change_pct === "number" ? ` (${s.network_change_pct > 0 ? "+" : ""}${esc(s.network_change_pct)}% against its own 7-day median)` : ""}.${m.name ? ` Highest: ${esc(cut(m.name, 50))}, <b>${esc(m.value_usv)}</b> µSv/h.` : ""}${ms && fmt ? ` Measured to ${esc(fmt(ms))}.` : ""}</p>` + note(d); };
+  // 1.17.2: OFAC sanctions notices and the US terrorism advisory bulletin
+  const sanctions = (o, n) => { if (!o && !n) return wait(null, "Sanctions data");
+    const its = ((o && o.items) || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 10), bp = (o && o.by_program) || {};
+    const prog = Object.keys(bp).sort((a, b) => bp[b] - bp[a]).map((k) => `${esc(k)} ${nf(bp[k])}`).join(", ");
+    const nt = n ? (n.active || (n.items || []).length ? `<p class="gto-s">${badge("bulletin in force", "bad")} ${esc(n.level || "")}</p><ul class="gto-l">${(n.items || []).map((i) => `<li class="gto-i">${safe(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(cut(i.title || i.label, 160))}</a>` : esc(cut(i.title || i.label, 160))}</li>`).join("")}</ul>` : `<p class="gto-f">${badge("none in force", "ok")} No National Terrorism Advisory System bulletin is active.</p>`) : "";
+    return `<h3 class="gto-h">US terrorism advisory</h3>${nt}<h3 class="gto-h">OFAC sanctions notices</h3>` + (o ? `<p class="gto-f"><b>${nf(o.count)}</b> notices in the last ${nf(o.window_days)} days${prog ? ": " + prog : ""}.</p>`
+      + (its.length ? `<ul class="gto-l">${its.map((i) => `<li class="gto-i">${badge((i.actions || [])[0] || "notice", "warn")} <span class="gto-m">${esc(i.date)}${(i.programs || []).length ? " · " + esc(i.programs.join(", ")) : ""}</span><br>${safe(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(cut(i.title, 160))}</a>` : esc(cut(i.title, 160))}</li>`).join("")}</ul>` : "") : `<p class="gto-n">Sanctions notices not loaded yet.</p>`); };
   window.GTOutages = {
+    sanctions,
     tsunami, radiation,
     power: (d, fmt) => (d ? lede(d) + kinds(d) + list(d, fmt, 10) + note(d, "US figures cover utilities that report to ODIN only.") : wait(d, "Power data")),
     cellular: (d, fmt) => (d ? lede(d) + list(d, fmt, 8) + note(d) : wait(d, "Mobile network data")),

@@ -191,7 +191,7 @@
   const LIGHT = ["mil", "portwatch", "quakes", "hazards", "tfr", "squawk", "power", "cellular", "websites", "cloud", "outages", "outages_geo", "cyber", "advisories", "advisories_geo"];
   // heavier replies wait until their topic is opened
   const TOPIC_NEEDS = { sea: ["ships", "portwatch"], hazards: ["firms", "quakes", "hazards", "tsunami", "radiation"], outages: ["cables", "outages_geo", "power", "cellular", "websites", "cloud", "outages"],
-    cyber: ["cyber", "cyber_geo"], air: ["mil", "tfr", "squawk"], official: ["advisories", "advisories_geo"] };
+    cyber: ["cyber", "cyber_geo"], air: ["mil", "tfr", "squawk"], official: ["advisories", "advisories_geo", "ofac", "ntas"] };
   // ---------- which feeds this copy carries (1.7.1) ----------
   // Once api/status is known, api/feed/<name> is asked for only when status.feeds lists <name>, as on the Classic page
   // (web/app.js loadExt). A reply that goes with a feed follows it. The five core replies are always asked for. If status

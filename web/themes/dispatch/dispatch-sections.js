@@ -35,7 +35,7 @@
     sea: { title: "Sea", stand: "Attacks and incidents at sea, traffic through the chokepoints and the ships being heard.", feeds: ["ukmto", "portwatch", "ships"] },
     outages: { title: "Outages and cyber", stand: "Internet outages in the watched countries and the cyber picture. Power, mobile, web and cable monitors have a place here.", feeds: ["outages", "cyber", "power", "cellular", "websites", "cloud", "cables"] },
     hazards: { title: "Hazards", stand: "Earthquakes, disaster alerts and fires seen from space.", feeds: ["quakes", "hazards", "tsunami", "radiation"] },
-    official: { title: "Official statements", stand: "What governments and militaries have said on the record: statements, embassy security alerts and travel advisories.", feeds: ["official", "advisories"] },
+    official: { title: "Official statements", stand: "What governments and militaries have said on the record: statements, embassy security alerts and travel advisories.", feeds: ["official", "advisories", "ofac", "ntas"] },
     analysis: { title: "The analyst picture", stand: "The full written picture behind the front-page lead: how tense, what changed, what to watch and what cannot be seen.", feeds: [] },
     sources: { title: "Sources", stand: "Every source the page reads, and whether it is reporting on time.", feeds: [] },
   };
@@ -172,7 +172,7 @@
         + `<p class="muted">US State Department advisories.</p>`;
     }
     return block("Statements", st) + block("Embassy security alerts", em) + block("Travel advisories", adv)
-      + block("Sanctions and threat bulletins", placeholder("Sanctions notices and US threat bulletins", "New sanctions designations and national terrorism advisory bulletins.", "ofac", "ntas"));
+      + block("Sanctions and threat bulletins", feedBlock(["ofac", "ntas"], (O, f) => O.sanctions(f.ofac, f.ntas)));
   }
 
   // ---------- Analysis ----------

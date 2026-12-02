@@ -230,7 +230,7 @@
     if (k === "official") { const t = s.travel_advisories || {}, l4 = ((d.advisories || {}).items || []).filter((i) => i.level === 4).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
       return `<div class="tiles">${tile(t.level4 ?? "–", "countries: do not travel", ["advisories"])}${tile(t.level3 ?? "–", "countries: reconsider travel", ["advisories"])}${tile((((S.d.alerts || {}).summary || {}).us_embassies || {}).alerts_24h ?? "–", "US embassy alerts, 24 hours")}</div>` +
         (l4.length ? `<section class="sec"><h2>Do not travel <small>most recently updated</small></h2><table class="table"><tbody>${l4.map((i) => `<tr><td>${A.safeUrl(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.country)}</a>` : esc(i.country)}</td><td class="n">${esc(i.date)}</td></tr>`).join("")}</tbody></table></section>` : "") +
-        stub("US terror advisories and sanctions updates", "The national terrorism advisory bulletin and new sanctions listings.", ["ntas", "ofac"]); }
+        (window.GTOutages ? `<section class="sec"><h2>Sanctions and threat bulletins</h2>${d.ofac || d.ntas ? `<div class="gto">${window.GTOutages.sanctions(d.ofac, d.ntas)}</div>` : loading("ofac")}</section>` : ""); }
     return "";
   }
   function viewTopic(k) {

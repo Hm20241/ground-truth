@@ -165,7 +165,7 @@
     const one = (c) => row({ lead: lead.mark(c.ongoing ? "red" : ""), name: esc(c.country), sub: `${c.ongoing ? "Ongoing" : "Ended"} · last seen ${esc(WF.ago(WF.ms(c.last)))}`, val: "" });
     return { title: "Internet outages", right: D.summary && !gone("outages") ? `${nf(io.countries_with_outages)} countries in ${nf(io.window_h)} h` : "",
       html: WF.wait(["summary"]) || (gone("outages") ? note(NOC) : sub("Watched countries") + (w.length ? w.map(one).join("") : note("None of the watched countries has an outage.")) + (el.length ? sub("Largest elsewhere") + el.map(one).join("") : "")) +
-        gtoBlocks() + placeholder("Internet routing drops", "Countries whose share of reachable networks fell sharply.", ["bgp"]) };
+        gtoBlocks() + gtoBlock("Internet routing drops", ["bgp"], (O) => O.bgp(D.bgp)) };
   }
   function outB() {
     const c = D.cyber || {}, n = {}; (c.items || []).forEach((i) => { n[i.kind] = (n[i.kind] || 0) + 1; });
@@ -230,7 +230,7 @@
     conflict: { name: "Conflict", about: "Theatres, fronts, alerts in force", view: "conflict", need: [], panels: [theatres, fronts, alerts], log: () => news(null), kinds: ["pin", "wire", "tg"], what: "pins, news wire and Telegram" },
     air: { name: "Air", about: "Military aircraft, airspace, GPS interference", view: "air", need: ["mil", "czib_geo", "tfr", "gpsjam", "squawk"], panels: [airA, airB, airC], log: () => news(["aviation", "missile", "drone", "alert"]), kinds: ["pin", "wire", "tg"], what: "entries filed under aviation, missile, drone or alert" },
     sea: { name: "Sea", about: "Chokepoints, incidents at sea, ships", view: "sea", need: ["ships", "ukmto", "portwatch", "vessellists", "gfw"], panels: [seaA, seaB, seaC], log: () => [...news(["maritime"]), ...make("ukmto", "ukmto")], kinds: ["pin", "wire", "tg", "ukmto"], what: "maritime entries and UKMTO incidents" },
-    outages: { name: "Outages and cyber", about: "Internet, power, mobile, web, cloud", view: "outages", need: ["outages_geo", "power", "cloud", "cellular", "websites", "cyber", "cables"], panels: [outA, outB, outC],
+    outages: { name: "Outages and cyber", about: "Internet, power, mobile, web, cloud", view: "outages", need: ["outages_geo", "power", "cloud", "cellular", "websites", "cyber", "cables", "bgp"], panels: [outA, outB, outC],
       log: () => [...make("power", "power"), ...make("cellular", "cellular"), ...make("websites", "websites"), ...make("cloud", "cloud"), ...make("cyber", "cyber"), ...news(["cyber", "energy"])], kinds: ["power", "cellular", "websites", "cloud", "cyber", "pin", "wire", "tg"], what: "service incidents, cyber items and outage news" },
     hazards: { name: "Hazards", about: "Earthquakes and disaster alerts", view: "hazards", need: ["quakes", "hazards", "tsunami", "radiation"], panels: [hazA, hazB, hazC], log: () => [...make("quake", "quakes"), ...make("hazard", "hazards")], kinds: ["quake", "hazard"], what: "earthquakes and disaster alerts" },
     official: { name: "Official", about: "Statements, travel advisories, embassies", view: "advisories", need: ["official", "advisories_geo", "ofac", "ntas"], panels: [offA, offB, offC], log: () => [...make("official", "official"), ...make("embassy", "alerts")], kinds: ["official", "embassy"], what: "official statements and embassy alerts" },

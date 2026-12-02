@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.17.4 (2026-12-02): the last Classic-only blocks in Atlas and Floor
+- **Atlas:** Russian losses and Taiwan daily counts, Israel sirens, GPS interference, conflict-zone airspace warnings and internet routing drops now show real data instead of "Not in this theme yet".
+- **Floor:** internet routing drops on the Outages board.
+- **Code:** `web/outages-view.js` plus the two themes.
+
 ## 1.17.3 (2026-12-02): emergency codes, listed ships and satellite ship counts in every theme
 - **Dispatch, Atlas and Floor:** aircraft emergency codes (7500, 7600, 7700), ships on sanctions and watch lists, and satellite ship counts per sea now show real data instead of "Not in this theme yet".
 - **Code:** `web/outages-view.js` plus the three themes' Air and Sea pages.

@@ -74,7 +74,24 @@
       return `<tr><td>${esc(a.label)}</td><td class="gto-num">${nf(last)}</td><td class="gto-num">${a.avg_7d != null ? nf(Math.round(a.avg_7d)) : "–"}</td><td class="gto-num">${ch == null ? "–" : (ch > 0 ? "+" : "") + ch + "%"}</td></tr>`; });
     return `<table class="gto-t"><thead><tr><th>Area</th><th class="gto-num">Last full day</th><th class="gto-num">7-day average</th><th class="gto-num">Against prior 28 days</th></tr></thead><tbody>${rows.join("")}</tbody></table>`
       + `<p class="gto-n">Data through ${esc(d.data_through || "")}. ${esc(d.attribution || "")}. Ships that switch AIS off are not counted.</p>`; };
+  // 1.17.4: Russian losses, Taiwan counts, Israel sirens, GPS jamming, airspace warnings, routing drops
+  const LOSS = [["personnel_units", "Personnel"], ["tanks", "Tanks"], ["armoured_fighting_vehicles", "Armoured vehicles"], ["artillery_systems", "Artillery"], ["mlrs", "Rocket launchers"], ["aa_warfare_systems", "Air defence"], ["planes", "Aircraft"], ["helicopters", "Helicopters"], ["uav_systems", "Drones"], ["cruise_missiles", "Cruise missiles"], ["warships_cutters", "Ships and boats"], ["submarines", "Submarines"]];
+  const tally = (l, pla) => { let h = "";
+    if (l && l.stats) h += `<p class="gto-f">Ukraine's General Staff claims, day <b>${nf(l.day)}</b> (${esc(l.date)}). These are one side's figures and are not independently verified.</p><table class="gto-t"><thead><tr><th>Category</th><th class="gto-num">Total</th><th class="gto-num">Today</th></tr></thead><tbody>${LOSS.filter(([k]) => l.stats[k] != null).map(([k, n]) => `<tr><td>${n}</td><td class="gto-num">${nf(l.stats[k])}</td><td class="gto-num">${l.increase && l.increase[k] ? "+" + nf(l.increase[k]) : "–"}</td></tr>`).join("")}</tbody></table>`;
+    if (pla) h += `<h3 class="gto-h">Taiwan Strait, Taiwan's defence ministry</h3><p class="gto-s"><b>${nf(pla.aircraft)}</b> Chinese military aircraft (${nf(pla.entered_adiz)} entered the air defence zone), <b>${nf(pla.plan_ships)}</b> navy ships and <b>${nf(pla.official_ships)}</b> official ships on ${esc(String(pla.date || "").replace(/\//g, "-"))}.${safe(pla.url) ? ` <a href="${esc(pla.url)}" target="_blank" rel="noopener noreferrer">Source</a>` : ""}</p>`;
+    return h || wait(null, "Daily tallies"); };
+  const sirens = (t, live) => { if (!t && !live) return wait(null, "Israel siren data"); const on = (live && live.active_now != null ? live.active_now : t && t.active_now) || 0, rec = ((live && live.recent) || (t && t.recent) || []).slice(0, 8);
+    return `<p class="gto-f">${on ? badge(nf(on) + " alerted now", "bad") : badge("no alert in force", "ok")} <b>${nf((t || {}).cities_alerted_24h)}</b> towns alerted in the last 24 hours.</p>`
+      + (rec.length ? `<ul class="gto-l">${rec.map((r) => `<li class="gto-i">${esc(cut([r.city || r.name || r.title || r.area, r.threat || r.category].filter(Boolean).join(" · "), 120))}</li>`).join("")}</ul>` : "")
+      + `<p class="gto-n">Not a safety service. If you are in an alerted area, follow the official alerts.</p>`; };
+  const gps = (d) => { if (!d) return wait(d, "GPS interference data"); const l = d.levels || {};
+    return `<p class="gto-f">On <b>${esc(d.date)}</b>: <b>${nf(l.high)}</b> areas with high interference (over 10% of aircraft reporting poor GPS), <b>${nf(l.medium)}</b> medium, ${nf(l.low)} low.${d.suspect ? " " + badge("data looks incomplete", "warn") : ""}</p><p class="gto-n">Derived from aircraft position reports (GPSJam). The map layer shows where.</p>`; };
+  const czib = (d) => { if (!d) return wait(d, "Airspace warning data"); const z = (d.zones || []).filter((x) => x.status === "Active").slice(0, 16);
+    return `<p class="gto-f"><b>${nf(d.active)}</b> conflict-zone airspace warnings in force of ${nf(d.count)} issued by regulators.</p>` + (z.length ? `<ul class="gto-l">${z.map((x) => `<li class="gto-i">${esc(x.name)} <span class="gto-m">${x.valid_until ? "valid to " + esc(x.valid_until) : ""}</span></li>`).join("")}</ul>` : ""); };
+  const bgp = (d) => { if (!d) return wait(d, "Internet routing data"); const cs = (d.countries || []).filter((c) => c.pct && c.now).slice().sort((a, b) => (a.pct.v4 || 0) - (b.pct.v4 || 0)).slice(0, 8);
+    return (d.summary ? `<p class="gto-s">${esc(d.summary)}</p>` : "") + (cs.length ? `<table class="gto-t"><thead><tr><th>Country</th><th class="gto-num">Networks now</th><th class="gto-num">Against its 7-day baseline</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td class="gto-num">${nf(c.now.v4)}</td><td class="gto-num">${c.pct.v4 > 0 ? "+" : ""}${esc(c.pct.v4)}%${c.level && c.level !== "ok" ? " " + badge(c.level, "bad") : ""}</td></tr>`).join("")}</tbody></table>` : "") + `<p class="gto-n">Reachable IPv4 networks seen by RIPEstat; a sharp drop can mean an outage or a shutdown.</p>`; };
   window.GTOutages = {
+    tally, sirens, gps, czib, bgp,
     squawk, listedShips, gfw,
     sanctions,
     tsunami, radiation,

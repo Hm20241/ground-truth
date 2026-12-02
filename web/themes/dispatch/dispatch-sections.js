@@ -31,8 +31,8 @@
     return `<div class="gto">${make(O, S.feeds)}</div>`; };
   const PAGES = {
     conflict: { title: "Conflict", stand: "The fighting, theatre by theatre: the analyst’s notes, the front lines on the map and the air-raid alerts in force.", feeds: [] },
-    air: { title: "Air", stand: "Military aircraft heard on open receivers, GPS interference and restricted airspace.", feeds: ["mil", "gpsjam", "tfr"] },
-    sea: { title: "Sea", stand: "Attacks and incidents at sea, traffic through the chokepoints and the ships being heard.", feeds: ["ukmto", "portwatch", "ships"] },
+    air: { title: "Air", stand: "Military aircraft heard on open receivers, GPS interference and restricted airspace.", feeds: ["mil", "gpsjam", "tfr", "squawk"] },
+    sea: { title: "Sea", stand: "Attacks and incidents at sea, traffic through the chokepoints and the ships being heard.", feeds: ["ukmto", "portwatch", "ships", "vessellists", "gfw"] },
     outages: { title: "Outages and cyber", stand: "Internet outages in the watched countries and the cyber picture. Power, mobile, web and cable monitors have a place here.", feeds: ["outages", "cyber", "power", "cellular", "websites", "cloud", "cables"] },
     hazards: { title: "Hazards", stand: "Earthquakes, disaster alerts and fires seen from space.", feeds: ["quakes", "hazards", "tsunami", "radiation"] },
     official: { title: "Official statements", stand: "What governments and militaries have said on the record: statements, embassy security alerts and travel advisories.", feeds: ["official", "advisories", "ofac", "ntas"] },
@@ -84,7 +84,7 @@
       + (s.airspace_czib_active != null ? `<p><b>${nf(s.airspace_czib_active)}</b> conflict-zone airspace warnings are in force worldwide.</p>` : "") : wait("tfr");
     const tw = pla ? `<p class="lede"><span class="fig-big">${nf(pla.aircraft)}</span>Chinese military aircraft and ${nf(pla.plan_ships)} navy ships around Taiwan (${D(pla.date)}).</p><p>${nf(pla.entered_adiz)} entered the air defence zone. ${link(pla.url, "Taiwan defence ministry report")}.</p>` : `<p class="none">No daily count in the summary.</p>`;
     return block("Military aircraft", mil) + block("Worth a look", notable) + block("GPS interference", jam) + block("Restricted airspace", tfr) + block("Taiwan Strait", tw)
-      + block("Aircraft emergency codes", placeholder("Emergency transponder codes", "Aircraft squawking 7500, 7600 or 7700 will be listed here.", "squawk"));
+      + block("Aircraft emergency codes", feedBlock("squawk", (O, f) => O.squawk(f.squawk, ftm)));
   }
 
   // ---------- Sea ----------
@@ -105,8 +105,8 @@
         <p class="muted">Heard in the last hour by volunteer receivers. A low count can mean no coverage, not no ships.${sh.count != null ? ` ${nf(sh.count)} ships are on the <a href="#/map?topic=sea">map</a>.` : ""}${at ? ` Newest position heard ${esc(G.when(at))} ${G.zlabel()} (${esc(G.ago(at))}).` : ""}${sh._ok === false ? " The last refresh of this feed failed; these are the figures it had." : ""}</p>`;
     }
     return block("Incidents at sea (UKMTO)", inc) + block("Chokepoint traffic against a year ago", choke) + block("Ships heard, by area", ships, true)
-      + block("Listed and sanctioned ships", placeholder("Ships on sanctions and watch lists", "Tankers and cargo ships named on sanctions lists, where they were last heard and where they say they are going.", "vessellists"))
-      + block("Ship counts from satellite", placeholder("Satellite ship counts", "Daily vessel counts at the chokepoints from satellite tracking, for the areas with no receivers.", "gfw"));
+      + block("Listed and sanctioned ships", feedBlock(["ships", "vessellists"], (O, f) => O.listedShips(f.ships, f.vessellists, ftm)))
+      + block("Ship counts from satellite", feedBlock("gfw", (O, f) => O.gfw(f.gfw)));
   }
 
   // ---------- Outages and cyber ----------

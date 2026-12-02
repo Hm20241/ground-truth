@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.3 (2026-12-02): emergency codes, listed ships and satellite ship counts in every theme
+- **Dispatch, Atlas and Floor:** aircraft emergency codes (7500, 7600, 7700), ships on sanctions and watch lists, and satellite ship counts per sea now show real data instead of "Not in this theme yet".
+- **Code:** `web/outages-view.js` plus the three themes' Air and Sea pages.
+
 ## 1.17.2 (2026-12-02): sanctions and threat bulletins in every theme
 - **Dispatch, Atlas and Floor:** the sanctions notices (OFAC) and US terrorism advisory block now shows real data instead of "Not in this theme yet".
 - **Code:** `web/outages-view.js` plus the three themes' Official pages.

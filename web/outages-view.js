@@ -54,7 +54,28 @@
     const nt = n ? (n.active || (n.items || []).length ? `<p class="gto-s">${badge("bulletin in force", "bad")} ${esc(n.level || "")}</p><ul class="gto-l">${(n.items || []).map((i) => `<li class="gto-i">${safe(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(cut(i.title || i.label, 160))}</a>` : esc(cut(i.title || i.label, 160))}</li>`).join("")}</ul>` : `<p class="gto-f">${badge("none in force", "ok")} No National Terrorism Advisory System bulletin is active.</p>`) : "";
     return `<h3 class="gto-h">US terrorism advisory</h3>${nt}<h3 class="gto-h">OFAC sanctions notices</h3>` + (o ? `<p class="gto-f"><b>${nf(o.count)}</b> notices in the last ${nf(o.window_days)} days${prog ? ": " + prog : ""}.</p>`
       + (its.length ? `<ul class="gto-l">${its.map((i) => `<li class="gto-i">${badge((i.actions || [])[0] || "notice", "warn")} <span class="gto-m">${esc(i.date)}${(i.programs || []).length ? " · " + esc(i.programs.join(", ")) : ""}</span><br>${safe(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(cut(i.title, 160))}</a>` : esc(cut(i.title, 160))}</li>`).join("")}</ul>` : "") : `<p class="gto-n">Sanctions notices not loaded yet.</p>`); };
+  // 1.17.3: aircraft emergency codes, listed ships, satellite ship counts
+  const squawk = (d, fmt) => { if (!d) return wait(d, "Emergency code data");
+    const its = (d.items || []).slice().sort((a, b) => (!!b.current - !!a.current) || String(b.last_seen).localeCompare(String(a.last_seen))).slice(0, 10);
+    return `<p class="gto-f"><b>${nf(d.count)}</b> aircraft sending 7500, 7600 or 7700 now; <b>${nf(d.recent)}</b> in the last ${nf(d.memory_hours)} hours.</p>`
+      + (its.length ? `<ul class="gto-l">${its.map((i) => { const ms = Date.parse(i.last_seen || "") || 0;
+        return `<li class="gto-i">${badge(i.squawk + " " + (i.meaning || ""), i.squawk === "7500" || i.current ? "bad" : "warn")} <span class="gto-m">${i.current ? "sending now" : "seen" + (ms && fmt ? " " + esc(fmt(ms)) : "")}${i.mil ? " · military" : ""}</span><br>${esc([i.flight, i.reg, i.type].filter(Boolean).join(" · "))}${i.op ? ` <span class="gto-m">${esc(cut(i.op, 40))}</span>` : ""}</li>`; }).join("")}</ul>` : `<p class="gto-n">No emergency codes in this window.</p>`)
+      + `<p class="gto-n">A squawk is often set by mistake or for seconds. ${d.attribution ? esc(d.attribution) + "." : ""}</p>`; };
+  const MARK = { S: "sanctions list", G: "Ukraine GUR list", D: "port-state detention" };
+  const listedShips = (sh, vl, fmt) => { if (!sh && !vl) return wait(null, "Ship list data");
+    const ls = ((sh && sh.listed) || []).slice().sort((a, b) => (/[SG]/.test(b.marks) - /[SG]/.test(a.marks)) || String(b.ts).localeCompare(String(a.ts))).slice(0, 12);
+    return (vl ? `<p class="gto-f">Watch lists hold <b>${nf(vl.vessels)}</b> ships (${Object.keys(vl.by_mark || {}).map((k) => `${nf(vl.by_mark[k])} ${esc(MARK[k] || k)}`).join(", ")}).</p>` : "")
+      + (sh ? `<p class="gto-f"><b>${nf((sh.listed || []).length)}</b> of the ships heard right now are on a list.</p>` : "")
+      + (ls.length ? `<ul class="gto-l">${ls.map((v) => { const ms = Date.parse(v.ts || "") || 0;
+        return `<li class="gto-i">${badge(/[SG]/.test(v.marks) ? "sanctioned or shadow fleet" : "detained", /[SG]/.test(v.marks) ? "bad" : "warn")} <span class="gto-m">${esc(v.cls || "")}${v.flag ? " · " + esc(v.flag) : ""}${v.area ? " · " + esc(String(v.area).replace(/_/g, " ")) : ""}${ms && fmt ? " · " + esc(fmt(ms)) : ""}</span><br>${safe(v.url) ? `<a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.name)}</a>` : esc(v.name)}${v.dest ? ` <span class="gto-m">to ${esc(cut(v.dest, 24))}</span>` : ""}<br><span class="gto-m">${esc((v.lists || []).join(", "))}</span></li>`; }).join("")}</ul>` : "")
+      + `<p class="gto-n">A match is a list entry about a ship's IMO or MMSI, not proof of what it is doing now. ${vl && vl.attribution ? esc(vl.attribution) + "." : ""}</p>`; };
+  const gfw = (d) => { if (!d) return wait(d, "Satellite ship-count data"); const A = d.areas || {};
+    const rows = Object.keys(A).map((k) => A[k]).map((a) => { const med = a.median_prior_28d, last = a.last_full_day_vessels, ch = med ? Math.round((a.avg_7d / med - 1) * 100) : null;
+      return `<tr><td>${esc(a.label)}</td><td class="gto-num">${nf(last)}</td><td class="gto-num">${a.avg_7d != null ? nf(Math.round(a.avg_7d)) : "–"}</td><td class="gto-num">${ch == null ? "–" : (ch > 0 ? "+" : "") + ch + "%"}</td></tr>`; });
+    return `<table class="gto-t"><thead><tr><th>Area</th><th class="gto-num">Last full day</th><th class="gto-num">7-day average</th><th class="gto-num">Against prior 28 days</th></tr></thead><tbody>${rows.join("")}</tbody></table>`
+      + `<p class="gto-n">Data through ${esc(d.data_through || "")}. ${esc(d.attribution || "")}. Ships that switch AIS off are not counted.</p>`; };
   window.GTOutages = {
+    squawk, listedShips, gfw,
     sanctions,
     tsunami, radiation,
     power: (d, fmt) => (d ? lede(d) + kinds(d) + list(d, fmt, 10) + note(d, "US figures cover utilities that report to ODIN only.") : wait(d, "Power data")),

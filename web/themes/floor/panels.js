@@ -117,7 +117,7 @@
         (D.gpsjam ? row({ lead: lead.mark(lv.high ? "red" : lv.medium ? "amber" : "green"), name: "GPS interference, high", sub: `${nf(lv.medium)} more areas at medium · ${esc(g.date || "")}`, val: nf(lv.high), small: "areas" }) : soon("GPS interference", "gpsjam")) +
         (D.tfr ? row({ lead: lead.mark(), name: "US flight restrictions", sub: `${nf(tf.upcoming)} more coming up`, val: nf(tf.active), small: "active" }) : soon("US flight restrictions", "tfr")) +
         (gone("pla") ? goneRow("Taiwan: Chinese military activity") : row({ lead: lead.mark(pla.entered_adiz ? "amber" : "green"), name: "Taiwan: Chinese military activity", sub: `${esc(pla.date || "")} · ${nf(pla.plan_ships)} navy ships · ${nf(pla.entered_adiz)} in the defence zone`, val: nf(pla.aircraft), small: "aircraft" })) +
-        placeholder("Aircraft emergency codes", "Aircraft squawking an emergency.", ["squawk"]) };
+        gtoBlock("Aircraft emergency codes", ["squawk"], (O) => O.squawk(D.squawk, WF.when)) };
   }
   function airC() {
     const su = D.summary || {}, roles = Object.entries(su.mil_aircraft_by_role || {}).sort((a, b) => b[1] - a[1]), top = roles.slice(0, 4), rest = roles.slice(4).reduce((n, r) => n + r[1], 0);
@@ -137,7 +137,7 @@
     const su = D.summary || {}, its = ((D.ukmto || {}).items || []).slice(0, WF.S.wall ? 3 : 4);
     return { title: "Incidents at sea", right: D.summary && !gone("ukmto") ? `${nf(su.ukmto_incidents_7d)} in 7 days` : "",
       html: WF.wait(["ukmto"]) || its.map((i) => row({ tag: i.coord ? "button" : "div", attrs: i.coord ? fly(i.coord, 6, "uk-" + i.num) : "", lead: lead.mark(/attack|hijack/i.test(i.type) ? "red" : /suspicious/i.test(i.type) ? "amber" : ""), name: `${esc(i.type)}: ${esc(i.where || "at sea")}`, sub: `UKMTO #${esc(i.num)} · ${esc(i.date || "")}`, val: "" })).join("") +
-        placeholder("Ship traffic by satellite", "Daily ship counts per sea area from Global Fishing Watch.", ["gfw"]) };
+        gtoBlock("Listed and sanctioned ships", ["ships", "vessellists"], (O) => O.listedShips(D.ships, D.vessellists, WF.when)) + gtoBlock("Ship traffic by satellite", ["gfw"], (O) => O.gfw(D.gfw)) };
   }
   function seaC() {
     const short = { hormuz: "Hormuz area", red_sea: "Red Sea", black_sea: "Black Sea", baltic: "Baltic", taiwan: "Taiwan Strait" }, all = (D.ships || {}).areas || {};
@@ -159,6 +159,7 @@
   const gtoHaz = () => { const O = window.GTOutages; if (!O) return ""; const f = (ms) => WF.when(ms);
     return [["Tsunami warnings", "tsunami"], ["Radiation", "radiation"]].map(([t, n]) => sub(t) + (gone(n) ? note(NOC) : D[n] ? `<div class="gto">${O[n](D[n], f)}</div>` : note("Loading…"))).join(""); };
   const gtoSanc = () => { const O = window.GTOutages; if (!O) return ""; return sub("Sanctions and threat bulletins") + (gone("ofac") && gone("ntas") ? note(NOC) : D.ofac || D.ntas ? `<div class="gto">${O.sanctions(D.ofac, D.ntas)}</div>` : note("Loading…")); };
+  const gtoBlock = (title, names, make) => { const O = window.GTOutages; if (!O) return ""; return sub(title) + (names.every(gone) ? note(NOC) : names.some((n) => D[n]) ? `<div class="gto">${make(O)}</div>` : note("Loading…")); };
   function outA() {
     const io = (D.summary || {}).internet_outages || {}, w = io.watched_countries || [], el = io.largest_elsewhere || [];
     const one = (c) => row({ lead: lead.mark(c.ongoing ? "red" : ""), name: esc(c.country), sub: `${c.ongoing ? "Ongoing" : "Ended"} · last seen ${esc(WF.ago(WF.ms(c.last)))}`, val: "" });
@@ -227,8 +228,8 @@
 
   WF.BOARDS = {
     conflict: { name: "Conflict", about: "Theatres, fronts, alerts in force", view: "conflict", need: [], panels: [theatres, fronts, alerts], log: () => news(null), kinds: ["pin", "wire", "tg"], what: "pins, news wire and Telegram" },
-    air: { name: "Air", about: "Military aircraft, airspace, GPS interference", view: "air", need: ["mil", "czib_geo", "tfr", "gpsjam"], panels: [airA, airB, airC], log: () => news(["aviation", "missile", "drone", "alert"]), kinds: ["pin", "wire", "tg"], what: "entries filed under aviation, missile, drone or alert" },
-    sea: { name: "Sea", about: "Chokepoints, incidents at sea, ships", view: "sea", need: ["ships", "ukmto", "portwatch"], panels: [seaA, seaB, seaC], log: () => [...news(["maritime"]), ...make("ukmto", "ukmto")], kinds: ["pin", "wire", "tg", "ukmto"], what: "maritime entries and UKMTO incidents" },
+    air: { name: "Air", about: "Military aircraft, airspace, GPS interference", view: "air", need: ["mil", "czib_geo", "tfr", "gpsjam", "squawk"], panels: [airA, airB, airC], log: () => news(["aviation", "missile", "drone", "alert"]), kinds: ["pin", "wire", "tg"], what: "entries filed under aviation, missile, drone or alert" },
+    sea: { name: "Sea", about: "Chokepoints, incidents at sea, ships", view: "sea", need: ["ships", "ukmto", "portwatch", "vessellists", "gfw"], panels: [seaA, seaB, seaC], log: () => [...news(["maritime"]), ...make("ukmto", "ukmto")], kinds: ["pin", "wire", "tg", "ukmto"], what: "maritime entries and UKMTO incidents" },
     outages: { name: "Outages and cyber", about: "Internet, power, mobile, web, cloud", view: "outages", need: ["outages_geo", "power", "cloud", "cellular", "websites", "cyber", "cables"], panels: [outA, outB, outC],
       log: () => [...make("power", "power"), ...make("cellular", "cellular"), ...make("websites", "websites"), ...make("cloud", "cloud"), ...make("cyber", "cyber"), ...news(["cyber", "energy"])], kinds: ["power", "cellular", "websites", "cloud", "cyber", "pin", "wire", "tg"], what: "service incidents, cyber items and outage news" },
     hazards: { name: "Hazards", about: "Earthquakes and disaster alerts", view: "hazards", need: ["quakes", "hazards", "tsunami", "radiation"], panels: [hazA, hazB, hazC], log: () => [...make("quake", "quakes"), ...make("hazard", "hazards")], kinds: ["quake", "hazard"], what: "earthquakes and disaster alerts" },

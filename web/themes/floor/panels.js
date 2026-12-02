@@ -156,6 +156,8 @@
   const gtoBlocks = () => { const O = window.GTOutages; if (!O) return ""; const f = (ms) => WF.when(ms);
     const one = (t, names, html) => sub(t) + (names.every(gone) ? note(NOC) : names.some((n) => D[n]) ? `<div class="gto">${html}</div>` : note("Loading…"));
     return one("Power", ["power"], O.power(D.power, f)) + one("Mobile networks", ["cellular"], O.cellular(D.cellular, f)) + one("Websites and cloud", ["websites", "cloud"], O.online(D.websites, D.cloud, f)) + one("Undersea cables", ["cables"], O.cables(D.cables)); };
+  const gtoHaz = () => { const O = window.GTOutages; if (!O) return ""; const f = (ms) => WF.when(ms);
+    return [["Tsunami warnings", "tsunami"], ["Radiation", "radiation"]].map(([t, n]) => sub(t) + (gone(n) ? note(NOC) : D[n] ? `<div class="gto">${O[n](D[n], f)}</div>` : note("Loading…"))).join(""); };
   function outA() {
     const io = (D.summary || {}).internet_outages || {}, w = io.watched_countries || [], el = io.largest_elsewhere || [];
     const one = (c) => row({ lead: lead.mark(c.ongoing ? "red" : ""), name: esc(c.country), sub: `${c.ongoing ? "Ongoing" : "Ended"} · last seen ${esc(WF.ago(WF.ms(c.last)))}`, val: "" });
@@ -193,7 +195,7 @@
     return { title: "Disaster alerts", right: D.hazards ? `orange or red, ${nf(D.hazards.window_days)} days` : "",
       html: WF.wait(["hazards"]) || (fs.length ? fs.map((f, i) => { const p = f.properties;
         return row({ tag: "button", attrs: fly(f.geometry.coordinates, 4.5, "hz-" + i), lead: lead.mark(p.alert === "Red" ? "red" : "amber"), name: `${esc(p.type_label)}: ${esc(p.country_name || "")}`, sub: esc(p.severity || ""), val: "", small: esc(p.alert) }); }).join("") : note("No orange or red alert.")) +
-        placeholder("Fires seen from space, radiation, tsunami warnings", "Satellite fire detections and the radiation and tsunami monitors.", ["firms", "radiation", "tsunami"]) };
+        gtoHaz() };
   }
   function hazC() {
     const bt = (D.hazards || {}).by_type || {}, names = { DR: "Droughts", EQ: "Earthquakes", FL: "Floods", TC: "Cyclones", WF: "Wildfires", VO: "Volcanoes" };
@@ -228,7 +230,7 @@
     sea: { name: "Sea", about: "Chokepoints, incidents at sea, ships", view: "sea", need: ["ships", "ukmto", "portwatch"], panels: [seaA, seaB, seaC], log: () => [...news(["maritime"]), ...make("ukmto", "ukmto")], kinds: ["pin", "wire", "tg", "ukmto"], what: "maritime entries and UKMTO incidents" },
     outages: { name: "Outages and cyber", about: "Internet, power, mobile, web, cloud", view: "outages", need: ["outages_geo", "power", "cloud", "cellular", "websites", "cyber", "cables"], panels: [outA, outB, outC],
       log: () => [...make("power", "power"), ...make("cellular", "cellular"), ...make("websites", "websites"), ...make("cloud", "cloud"), ...make("cyber", "cyber"), ...news(["cyber", "energy"])], kinds: ["power", "cellular", "websites", "cloud", "cyber", "pin", "wire", "tg"], what: "service incidents, cyber items and outage news" },
-    hazards: { name: "Hazards", about: "Earthquakes and disaster alerts", view: "hazards", need: ["quakes", "hazards"], panels: [hazA, hazB, hazC], log: () => [...make("quake", "quakes"), ...make("hazard", "hazards")], kinds: ["quake", "hazard"], what: "earthquakes and disaster alerts" },
+    hazards: { name: "Hazards", about: "Earthquakes and disaster alerts", view: "hazards", need: ["quakes", "hazards", "tsunami", "radiation"], panels: [hazA, hazB, hazC], log: () => [...make("quake", "quakes"), ...make("hazard", "hazards")], kinds: ["quake", "hazard"], what: "earthquakes and disaster alerts" },
     official: { name: "Official", about: "Statements, travel advisories, embassies", view: "advisories", need: ["official", "advisories_geo"], panels: [offA, offB, offC], log: () => [...make("official", "official"), ...make("embassy", "alerts")], kinds: ["official", "embassy"], what: "official statements and embassy alerts" },
   };
 })();

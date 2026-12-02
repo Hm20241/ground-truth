@@ -36,7 +36,19 @@
     return `<p class="gto-board">${rows.map((r) => { const s = String(r.status || r.state || "ok").toLowerCase(), bad = /major|outage|down|critical/.test(s), warn = /minor|degrad|partial|maint/.test(s);
       return `<span class="gto-b gto-${bad ? "bad" : warn ? "warn" : "ok"}">${esc(r.name || r.provider)}</span>`; }).join(" ")}</p>`;
   };
+  // 1.17.1: tsunami and volcano bulletins, and the German gamma-dose network
+  const LV = { warning: ["warning", "bad"], advisory: ["advisory", "warn"], watch: ["watch", "warn"], information: ["information", "ok"] };
+  const tsu = (i, fmt) => { const lv = LV[i.level] || [i.level || "bulletin", "ok"], ms = Date.parse(i.issued || "") || 0, t = esc(cut(i.label, 120)), l = safe(i.url) ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t;
+    return `<li class="gto-i">${badge(lv[0], lv[1])} <span class="gto-m">${esc(i.source || "")}${i.kind === "volcano" ? " · volcano" : ""}${i.region ? " · " + esc(cut(i.region, 60)) : ""}${i.magnitude ? " · M" + esc(i.magnitude) : ""}${ms && fmt ? " · " + esc(fmt(ms)) : ""}</span><br>${l}${i.note ? `<br><span class="gto-m">${esc(cut(String(i.note).replace(/^\*\s*/, ""), 140))}</span>` : ""}</li>`; };
+  const tsunami = (d, fmt) => { if (!d) return wait(d, "Tsunami data");
+    const b = d.by_level || {}, its = (d.items || []).slice().sort((x, y) => (["warning", "advisory", "watch", "information"].indexOf(x.level) - ["warning", "advisory", "watch", "information"].indexOf(y.level)) || String(y.issued).localeCompare(String(x.issued))).slice(0, 10);
+    return `<p class="gto-f"><b>${nf(b.warning)}</b> warnings, <b>${nf(b.advisory)}</b> advisories, <b>${nf(b.watch)}</b> watches, <b>${nf(b.information)}</b> information statements in the last ${nf(d.window_hours)} hours.</p>`
+      + (its.length ? `<ul class="gto-l">${its.map((i) => tsu(i, fmt)).join("")}</ul>` : `<p class="gto-n">No bulletins in this window.</p>`) + note(d); };
+  const radiation = (d, fmt) => { if (!d) return wait(d, "Radiation data"); const s = d.summary || {}, m = s.max || {}, ms = Date.parse(s.measured_until || "") || 0;
+    return `<p class="gto-s">${s.flagged ? badge(nf(s.flagged) + " stations flagged", "bad") : badge("no stations flagged", "ok")} ${s.network_flag ? badge("network-wide rise", "bad") : ""}</p>`
+      + `<p class="gto-f">Germany, BfS network: <b>${nf(s.reporting)}</b> of ${nf(s.stations)} stations reporting. Typical level <b>${esc(s.network_median_usv)}</b> µSv/h ${typeof s.network_change_pct === "number" ? ` (${s.network_change_pct > 0 ? "+" : ""}${esc(s.network_change_pct)}% against its own 7-day median)` : ""}.${m.name ? ` Highest: ${esc(cut(m.name, 50))}, <b>${esc(m.value_usv)}</b> µSv/h.` : ""}${ms && fmt ? ` Measured to ${esc(fmt(ms))}.` : ""}</p>` + note(d); };
   window.GTOutages = {
+    tsunami, radiation,
     power: (d, fmt) => (d ? lede(d) + kinds(d) + list(d, fmt, 10) + note(d, "US figures cover utilities that report to ODIN only.") : wait(d, "Power data")),
     cellular: (d, fmt) => (d ? lede(d) + list(d, fmt, 8) + note(d) : wait(d, "Mobile network data")),
     online: (w, c, fmt) => (w || c ? (w ? `<h3 class="gto-h">Websites and online services</h3>${lede(w)}${board(w)}${list(w, fmt, 8)}` : "")

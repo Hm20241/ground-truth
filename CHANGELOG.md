@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.1 (2026-12-02): tsunami and radiation blocks in every theme
+- **Dispatch, Atlas and Floor:** Tsunami warnings (NOAA and Japan bulletins) and Radiation (German dose-rate network) now show real data instead of "Not in this theme yet".
+- **Code:** `web/outages-view.js` plus the three themes' hazards pages.
+
 ## 1.17.0 (2026-12-02): power, mobile, web and cloud, and cable blocks in every theme
 - **Dispatch, Atlas and Floor:** the power, mobile network, website and cloud, and undersea cable blocks that said "Not in this theme yet" now show real data, the same as the Classic theme.
 - **Code:** new shared `web/outages-view.js`; theme files and CSS updated. The cables block shows the cable count (the feed carries routes, not fault reports).

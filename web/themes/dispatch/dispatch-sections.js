@@ -34,7 +34,7 @@
     air: { title: "Air", stand: "Military aircraft heard on open receivers, GPS interference and restricted airspace.", feeds: ["mil", "gpsjam", "tfr"] },
     sea: { title: "Sea", stand: "Attacks and incidents at sea, traffic through the chokepoints and the ships being heard.", feeds: ["ukmto", "portwatch", "ships"] },
     outages: { title: "Outages and cyber", stand: "Internet outages in the watched countries and the cyber picture. Power, mobile, web and cable monitors have a place here.", feeds: ["outages", "cyber", "power", "cellular", "websites", "cloud", "cables"] },
-    hazards: { title: "Hazards", stand: "Earthquakes, disaster alerts and fires seen from space.", feeds: ["quakes", "hazards"] },
+    hazards: { title: "Hazards", stand: "Earthquakes, disaster alerts and fires seen from space.", feeds: ["quakes", "hazards", "tsunami", "radiation"] },
     official: { title: "Official statements", stand: "What governments and militaries have said on the record: statements, embassy security alerts and travel advisories.", feeds: ["official", "advisories"] },
     analysis: { title: "The analyst picture", stand: "The full written picture behind the front-page lead: how tense, what changed, what to watch and what cannot be seen.", feeds: [] },
     sources: { title: "Sources", stand: "Every source the page reads, and whether it is reporting on time.", feeds: [] },
@@ -155,7 +155,7 @@
     }
     const fires = Object.keys(s.firms_hotspots_by_theatre || {}).length ? `<table class="tbl"><thead><tr><th>Theatre</th><th class="num">Fire detections</th></tr></thead><tbody>${Object.entries(s.firms_hotspots_by_theatre).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(G.thName(k) || k)}</td><td class="num">${nf(n)}</td></tr>`).join("")}</tbody></table><p class="muted">Satellite heat detections in the watched theatres. ${nf(s.thermal_corroborated)} event pins have one nearby.</p>` : `<p class="none">No fire counts in the summary.</p>`;
     return block("Earthquakes", qk) + block("Disaster alerts", gd) + block("Fires seen from space", fires)
-      + block("Tsunami warnings", placeholder("Tsunami warnings", "Warnings and watches from the tsunami centres.", "tsunami")) + block("Radiation", placeholder("Radiation monitors", "Readings from public radiation monitoring networks near the watched sites.", "radiation"));
+      + block("Tsunami warnings", feedBlock("tsunami", (O, f) => O.tsunami(f.tsunami, ftm))) + block("Radiation", feedBlock("radiation", (O, f) => O.radiation(f.radiation, ftm)));
   }
 
   // ---------- Official ----------

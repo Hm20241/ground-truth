@@ -22,11 +22,18 @@
   const ukText = (t) => String(t || "").replace(/^.*?Incident Time:\s*\d{3,4}\s*UTC\s*/i, "").replace(/^UKMTO (WARNING|ADVISORY)[^-]*-\s*/i, "");
   const cut = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s; };
 
+  // 1.17.0: the power, mobile, web / cloud and cable blocks come from the shared renderer (web/outages-view.js)
+  const ftm = (ms) => `${G.when(ms)} ${G.zlabel()}`;
+  const feedBlock = (names, make) => { const L = [].concat(names), O = window.GTOutages;
+    if (!O) return `<p class="none">This block could not be loaded.</p>`;
+    if (L.every(G.absent)) return `<p class="none">${G.NOT_HERE}</p>`;
+    if (L.every((n) => !S.feeds[n])) return wait(L[0]);
+    return `<div class="gto">${make(O, S.feeds)}</div>`; };
   const PAGES = {
     conflict: { title: "Conflict", stand: "The fighting, theatre by theatre: the analyst’s notes, the front lines on the map and the air-raid alerts in force.", feeds: [] },
     air: { title: "Air", stand: "Military aircraft heard on open receivers, GPS interference and restricted airspace.", feeds: ["mil", "gpsjam", "tfr"] },
     sea: { title: "Sea", stand: "Attacks and incidents at sea, traffic through the chokepoints and the ships being heard.", feeds: ["ukmto", "portwatch", "ships"] },
-    outages: { title: "Outages and cyber", stand: "Internet outages in the watched countries and the cyber picture. Power, mobile, web and cable monitors have a place here.", feeds: ["outages", "cyber"] },
+    outages: { title: "Outages and cyber", stand: "Internet outages in the watched countries and the cyber picture. Power, mobile, web and cable monitors have a place here.", feeds: ["outages", "cyber", "power", "cellular", "websites", "cloud", "cables"] },
     hazards: { title: "Hazards", stand: "Earthquakes, disaster alerts and fires seen from space.", feeds: ["quakes", "hazards"] },
     official: { title: "Official statements", stand: "What governments and militaries have said on the record: statements, embassy security alerts and travel advisories.", feeds: ["official", "advisories"] },
     analysis: { title: "The analyst picture", stand: "The full written picture behind the front-page lead: how tense, what changed, what to watch and what cannot be seen.", feeds: [] },
@@ -123,9 +130,9 @@
         + `<p class="muted">Ransomware entries are claims posted by the gangs, not confirmed breaches.</p>`;
     }
     return block("Internet outages", net) + block("Cyber", cy)
-      + block("Power", placeholder("Power grids", "Grid outages and load in the watched countries.", "power")) + block("Mobile networks", placeholder("Mobile networks", "Cellular outages by country and operator.", "cellular"))
-      + block("Websites and cloud", placeholder("Website and cloud reachability", "Whether key government, bank and media sites answer, and cloud-region incidents.", "websites", "cloud"))
-      + block("Undersea cables", placeholder("Undersea cables", "Cable faults and repairs, with the cables drawn on the map.", "cables"));
+      + block("Power", feedBlock("power", (O, f) => O.power(f.power, ftm))) + block("Mobile networks", feedBlock("cellular", (O, f) => O.cellular(f.cellular, ftm)))
+      + block("Websites and cloud", feedBlock(["websites", "cloud"], (O, f) => O.online(f.websites, f.cloud, ftm)))
+      + block("Undersea cables", feedBlock("cables", (O, f) => O.cables(f.cables)));
   }
 
   // ---------- Hazards ----------

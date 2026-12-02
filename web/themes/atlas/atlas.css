@@ -348,3 +348,10 @@ html.wall .sel-ring { width: 76px; height: 76px; border-width: 5px; }
 .r-media .gtm { margin: 0; }
 .tk-vid { flex: none; font-weight: 700; color: var(--text); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 1.17.0 shared outage detail (web/outages-view.js) */
+.gto-l { list-style: none; margin: 8px 0 0; padding: 0; } .gto-i { padding: 8px 0; border-top: 1px solid rgba(128,128,128,.25); font-size: 15px; line-height: 1.4; }
+.gto-i a { color: inherit; } .gto-m, .gto-n { color: var(--text-2); font-size: 14px; } .gto-s { margin: 6px 0; } .gto-f { margin: 4px 0; }
+.gto-h { margin: 14px 0 4px; font-size: 15px; letter-spacing: .04em; text-transform: uppercase; } .gto-board { margin: 6px 0; line-height: 2; }
+.gto-b { display: inline-block; font-size: 14px; font-weight: 700; padding: 0 6px 1px; border-radius: 3px; border: 1px solid currentColor; }
+.gto-ok { color: #5ad39b; } .gto-warn { color: var(--amber); } .gto-bad { color: #ff7b72; }

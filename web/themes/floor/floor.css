@@ -387,3 +387,10 @@ body[data-viewboard] .strip, body[data-viewboard] .grid { display: none; }
 .le .tx .gtm-play, .le .tx .gtm-link { min-height: 2rem; }
 .tk-v { font-weight: 700; margin-right: .35rem; }
 @media (max-width: 1100px) { .le .tx .gtm-play, .le .tx .gtm-link { min-height: 2.75rem; } }
+
+/* 1.17.0 shared outage detail (web/outages-view.js) */
+.gto-l { list-style: none; margin: 8px 0 0; padding: 0; } .gto-i { padding: 8px 0; border-top: 1px solid rgba(128,128,128,.25); font-size: 15px; line-height: 1.4; }
+.gto-i a { color: inherit; } .gto-m, .gto-n { color: var(--grey); font-size: 14px; } .gto-s { margin: 6px 0; } .gto-f { margin: 4px 0; }
+.gto-h { margin: 14px 0 4px; font-size: 15px; letter-spacing: .04em; text-transform: uppercase; } .gto-board { margin: 6px 0; line-height: 2; }
+.gto-b { display: inline-block; font-size: 14px; font-weight: 700; padding: 0 6px 1px; border-radius: 3px; border: 1px solid currentColor; }
+.gto-ok { color: var(--green); } .gto-warn { color: var(--amber); } .gto-bad { color: var(--red); }

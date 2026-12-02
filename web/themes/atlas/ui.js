@@ -62,6 +62,10 @@
   const row = (e) => `<li class="${gi(e).trim()}"><button type="button" class="row${S.sel && S.sel.id === e.id ? " on" : ""}" data-act="sel" data-id="${esc(e.id)}">${disc(e)}<span class="r-main"><span class="r-title${gt(e)}">${esc(e.title)}</span><span class="r-meta">${metaOf(e)}</span></span></button>${vid(e, true)}</li>`;
   const chip = (act, v, label, on) => `<button type="button" class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on ? "true" : "false"}">${esc(label)}</button>`;
   const openClassic = `<button type="button" class="link" data-act="classic">Open Classic${ico("right")}</button>`;
+  // 1.17.0: power, mobile, web / cloud and cable detail from the shared renderer (web/outages-view.js)
+  const gtoSecs = (d) => { const O = window.GTOutages; if (!O) return ""; const f = (ms) => A.when({ ts: ms });
+    const sec = (t, feeds, html) => `<section class="sec"><h2>${t}</h2>${feeds.some((n) => d[n]) ? `<div class="gto">${html}</div>` : loading(feeds[0])}</section>`;
+    return sec("Power", ["power"], O.power(d.power, f)) + sec("Mobile networks", ["cellular"], O.cellular(d.cellular, f)) + sec("Websites and cloud", ["websites", "cloud"], O.online(d.websites, d.cloud, f)) + sec("Undersea cables", ["cables"], O.cables(d.cables)); };
   const NA = "Not on this copy.";
   const stub = (name, what, feeds) => (feeds && !A.hasAny(feeds) ? `<div class="stub"><b>${esc(name)}</b>${esc(what)} ${NA}</div>`
     : `<div class="stub"><b>${esc(name)}</b>${esc(what)} Not in this theme yet. It is in the Classic theme.<br>${openClassic}</div>`);
@@ -218,7 +222,7 @@
         stub("Ship tracks, sanctions rings and satellite ship counts", "Tanker tracks, a ring on listed ships and the satellite count for seas with no receivers.", ["ships", "vessellists", "gfw"]); }
     if (k === "outages") { const o = s.internet_outages || {}, act = (n) => S.entries.filter((e) => e.sub === n && e.active).length;
       return `<div class="tiles">${tile(o.countries_with_outages ?? "–", "countries with internet outages", ["outages"])}${tile(d.power ? act("power") : "–", "power outages active", ["power"])}${tile(d.cellular ? act("cellular") : "–", "mobile network cuts active", ["cellular"])}${tile((d.cloud || !A.has("cloud")) && (d.websites || !A.has("websites")) ? act("cloud") + act("websites") : "–", "cloud and website incidents active", ["cloud", "websites"])}</div>` +
-        stub("Internet routing drops", "Countries whose share of reachable networks fell sharply.", ["bgp"]); }
+        gtoSecs(d) + stub("Internet routing drops", "Countries whose share of reachable networks fell sharply.", ["bgp"]); }
     if (k === "cyber") return (d.cyber ? `<p class="lede" style="margin-top:12px;font-size:15px">${esc(d.cyber.summary || "")}</p>` : loading("cyber")) + stub("Routing drops and denial-of-service detail", "Per-country routing losses and the list of sites being flooded.", ["bgp", "cyber"]);
     if (k === "hazards") { const h = d.hazards || {}, b = h.by_alert || {};
       return `<div class="tiles">${tile(d.quakes ? nf(d.quakes.count) : "–", "earthquakes, 48 hours", ["quakes"])}${tile(d.quakes ? nf(d.quakes.watch_count) : "–", "in watched areas", ["quakes"])}${tile(d.hazards ? nf((b.Orange || 0) + (b.Red || 0)) : "–", "orange or red disaster alerts", ["hazards"])}${tile(d.firms ? nf(d.firms.count) : "–", "fires seen from space", ["firms"])}</div>` +

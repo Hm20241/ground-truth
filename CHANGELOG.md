@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.0 (2026-12-02): power, mobile, web and cloud, and cable blocks in every theme
+- **Dispatch, Atlas and Floor:** the power, mobile network, website and cloud, and undersea cable blocks that said "Not in this theme yet" now show real data, the same as the Classic theme.
+- **Code:** new shared `web/outages-view.js`; theme files and CSS updated. The cables block shows the cable count (the feed carries routes, not fault reports).
+
 ## 1.16.0 (2026-12-01): translated video posts show their English
 - **Translated text shows:** the hide-the-words rule for Telegram and X video posts now applies only while a post is in another language and has no English translation yet. English posts and translated posts show their words, so you read the English translation next to the video.
 - **Label:** a translated item says "Translated from Russian" (or whichever language) in its meta line in all four themes, so you know it is a machine translation.

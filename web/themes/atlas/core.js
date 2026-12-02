@@ -325,7 +325,7 @@
       const facts = [["Pin from", from ? from[0] : p.source ? p.source_label || p.source : "Source map"]];
       if (p.thermal) facts.push(["Satellite", `${p.thermal.n} fire detection${+p.thermal.n === 1 ? "" : "s"} within ${p.thermal.nearest_km} km of this pin`]);
       if (p.ukmto) facts.push(["Sea incidents", `${p.ukmto.length} UKMTO notice${p.ukmto.length === 1 ? "" : "s"} within 60 km: ` + p.ukmto.slice(0, 4).map((u) => `#${u.num} ${u.type}`).join(", ")]);
-      add({ id: "p" + hash(p.id), ts: p.ts_ms, title: p.title, kind: "Map pin", label: CATS[p.category] || "Event", group: "pins", topics, tone, c: COL[tone], glyph,
+      add({ id: "p" + hash(p.id), pid: p.id, ts: p.ts_ms, title: p.title, kind: "Map pin", label: CATS[p.category] || "Event", group: "pins", topics, tone, c: COL[tone], glyph,
         place: p.sea && !["offshore", "open ocean"].includes(p.sea) ? p.sea : p.country_name, tcc: p.country, cname: p.country_name, region: p.theatre, ll: f.geometry.coordinates, url: safeUrl(p.url),
         src: p.handle ? "@" + p.handle : "", urlLabel: p.platform === "x" ? "Open the post on X" : "Open the source post", facts, cat: p.category,
         pinsrc: p.source || "", media: p.media, summary: p.source && p.description ? p.description : "", note: from ? from[1] : "" });

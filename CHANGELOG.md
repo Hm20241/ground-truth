@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.0 (2026-12-02): connected events nearby on every map pin
+- **Timeline on pin cards:** opening a map pin now lists other pins within 40 km and 30 days either side in time order, with the pin marked and a play mark where there is video. Classic, Dispatch, Atlas and Floor.
+- **Code:** new `web/related.js`; pin cards and CSS in all four themes; new test `tests/test_related.py`.
+
 ## 1.17.4 (2026-12-02): the last Classic-only blocks in Atlas and Floor
 - **Atlas:** Russian losses and Taiwan daily counts, Israel sirens, GPS interference, conflict-zone airspace warnings and internet routing drops now show real data instead of "Not in this theme yet".
 - **Floor:** internet routing drops on the Outages board.

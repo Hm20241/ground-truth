@@ -546,6 +546,7 @@
     if (p.thermal) extra += `<div class="post">🛰 <b>Satellite thermal corroboration:</b> ${esc(p.thermal.n)} VIIRS detection(s) within ${esc(p.thermal.nearest_km)} km, max FRP ${esc(p.thermal.max_frp)} MW, first ${esc(when(p.thermal.first))}.</div>`;
     if (p.ukmto) extra += `<div class="post">⚓ <b>UKMTO incidents within 60 km:</b> ${p.ukmto.map((u) => `#${esc(u.num)} ${esc(u.type)} (${esc(u.date)})`).join(", ")}</div>`;
     // 1.5.0: no "Load post text" on the public copy: GitHub Pages has no api/xpost, so the button could only fail
+    if (window.GTRelated) extra += window.GTRelated.forPin(S.events.features, p.id, { when: (ms) => when(ms) });
     const html = `<div class="pop${ic(p)}"><h5 class="${tc(p).trim()}">${esc(p.title)}</h5>
       <div class="meta">${glyphOf(p) ? `<img class="glico" src="${glyphUrl(glyphOf(p), cat[1])}" alt="">` : `<span style="color:${cat[1]}">●</span>`} ${esc(cat[0])}${!p.source && p.icon_label && p.icon_label !== "Other" ? ` · map pin: ${esc(p.icon_label)}` : ""} · ${p.ts_ms ? (p.ts_source === "date" ? fmtDay(p.ts_ms) + " (day only)" : fmtD(p.ts_ms) + " " + fmtT(p.ts_ms) + (p.ts_source === "batch-estimate" ? " (est.)" : "") + " · " + ago(p.ts_ms)) : "undated"} · ${where || esc((THEATRES[p.theatre] || [p.theatre])[0])}</div>
       ${p.graphic >= 4 ? `<div class="stale">Warning: the linked footage is graphic (${esc(p.source_label || "source")} level ${p.graphic} of 5).</div>` : ""}
@@ -1181,7 +1182,7 @@
   const feedOff = new Set((() => { try { return JSON.parse(localStorage.getItem("gt-feed-off") || "[]"); } catch (err) { return []; } })());
   // country -> [theatre, lon, lat, name], from tools/build_theatres.py (the server's own placement rule)
   let TH = { a3: {}, a2: {}, names: {} };
-  fetch("geo/theatres.json?v=1.17.4").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
+  fetch("geo/theatres.json?v=1.18.0").then((r) => r.json()).then((t) => { TH = t; STREAMS.forEach((st) => { st._d = null; }); feedSoon(); }).catch(() => {});
   function country(k) {
     if (!k) return null;
     const s = String(k).trim(), u0 = s.toUpperCase();  // ISO-3, ISO-2, or a name ("Côte d’Ivoire", "Mexico Travel Advisory")

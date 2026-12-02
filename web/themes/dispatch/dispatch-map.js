@@ -325,7 +325,7 @@
         p.ts_ms ? (p.ts_source === "date" ? `${esc(G.dayOnly(p.ts_ms))} (date only)` : `${esc(G.when(p.ts_ms))} ${G.zlabel()} (${esc(G.ago(p.ts_ms))})`) : "No time given",
         // a pin from one of the other sources names it, with its credit; none means the source map
         from ? `<span class="muted">From ${esc(from)}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>` : ""],
-      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`) + (window.GTMedia ? window.GTMedia.html(p) : ""), p) };
+      link(p.url, `Open the source${p.handle ? " (@" + esc(p.handle) + ")" : ""}`) + (window.GTMedia ? window.GTMedia.html(p) : "") + (window.GTRelated ? window.GTRelated.forPin((S.events || {}).features, p.id, { when: (ms) => `${G.when(ms)}` }) : ""), p) };
   }
   function frontCard(f) {
     const [label, , , what] = KIND[f.kind], l = f.last;

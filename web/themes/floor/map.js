@@ -151,7 +151,7 @@
   // A pin from one of the three other pin sources says so in its popup, with that source's credit (as Classic does).
   WF.eventPop = (p) => { const own = !p.source || p.source === "map";
     return pop(p.title || "Untitled pin", `${esc((WF.CATS[p.category] || WF.CATS.other)[0])} · ${WF.ccHtml({ cc: p.country, cname: p.country_name }) || esc(WF.tname(p.theatre) || "")}<br>${!p.ts_ms ? "No date" : WF.dayOnly(p) ? esc(WF.dayText(p.ts_ms)) + " (day only)" : esc(WF.when(p.ts_ms))}`,
-      own ? "" : `<span class="m">From ${esc(WF.pinSrc(p))}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>`,
+      (own ? "" : `<span class="m">From ${esc(WF.pinSrc(p))}${p.attribution ? " · " + esc(p.attribution) : ""}.${p.source_note ? " " + esc(p.source_note) : ""}</span>`) + (window.GTRelated ? window.GTRelated.forPin((WF.D.events || {}).features, p.id, { when: (ms) => WF.when(ms) }) : ""),
       p.url, p.platform === "x" ? "Open the post" : "Open the source", p, false); };
   WF.frontPop = (f) => { const k = WF.FRONT_KIND[f.kind], l = f.last;
     return pop(f.name, `${esc(k[0])} · ${esc(f.where || "")} · about ${nf(Math.round(f.km))} km`, `${esc(k[3])} <b>${nf(f.n24)}</b> pin${f.n24 === 1 ? "" : "s"} within ${WF.NEAR_KM} km in the last 24 h, <b>${nf(f.n72)}</b> in 72 h.${l ? ` Newest: “${esc(l.title)}” (${esc(WF.ago(l.ts_ms))}).` : ""}<br><span class="m">Drawn by the source map's curator. It moves only when they redraw it.</span>`); };

@@ -469,3 +469,8 @@ body[data-view="wall"] .tick-play { border-width: 0.4vw 0 0.4vw 0.7vw; }
 .gto-b { display: inline-block; font-size: 14px; font-weight: 700; padding: 0 6px 1px; border-radius: 3px; border: 1px solid currentColor; }
 .gto-ok { color: #1e7a46; } .gto-warn { color: var(--amber); } .gto-bad { color: var(--accent); }
 .gto-t { width: 100%; border-collapse: collapse; margin-top: 8px; } .gto-t th, .gto-t td { text-align: left; padding: 5px 6px; border-top: 1px solid rgba(128,128,128,.25); font-size: 15px; } .gto-t th { font-size: 14px; } .gto-t .gto-num { text-align: right; }
+
+/* 1.18.0 connected events timeline (web/related.js) */
+.gtr { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(128,128,128,.35); font-size: 14px; line-height: 1.4; } .gtr-h { margin: 0 0 4px; font-weight: 700; }
+.gtr-s, .gtr-k { font-weight: 400; opacity: .75; } .gtr-l { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid rgba(128,128,128,.4); } .gtr-i { margin: 4px 0; }
+.gtr-d { font-weight: 600; white-space: nowrap; } .gtr-me { color: inherit; background: rgba(128,128,128,.16); padding: 1px 4px; margin-left: -4px; } .gtr-v { font-size: 14px; }

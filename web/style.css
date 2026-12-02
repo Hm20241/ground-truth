@@ -593,3 +593,8 @@ button.clock:focus-visible, #tzchips .chip:focus-visible { outline: 2px solid va
 .themeslot .gtt-btn { padding: 0 9px; }
 @media (min-width: 901px) { :root { --gtt-h: 22px; } .livewrap { gap: 4px; } }
 @media (max-width: 900px) { :root { --gtt-h: 22px; } .livewrap { gap: 1px; } .themeslot .gtt-k { display: none; } }
+
+/* 1.18.0 connected events timeline (web/related.js) */
+.gtr { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(128,128,128,.35); font-size: 13px; line-height: 1.4; } .gtr-h { margin: 0 0 4px; font-weight: 700; }
+.gtr-s, .gtr-k { font-weight: 400; opacity: .75; } .gtr-l { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid rgba(128,128,128,.4); } .gtr-i { margin: 4px 0; }
+.gtr-d { font-weight: 600; white-space: nowrap; } .gtr-me { background: rgba(128,128,128,.16); padding: 1px 4px; margin-left: -4px; }
